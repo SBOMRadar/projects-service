@@ -1,0 +1,54 @@
+schema: spec-driven
+
+context: |
+  Microservicio "Proyectos e ingesta" de SBOM Radar (máster US, entrega 13/01/2027).
+  Equipo de dos personas. Prioridad: requisitos Must primero.
+  Responsabilidad: proyectos, fuentes (GitHub, GitLab, manuales), versiones y SBOM.
+  Fuera de alcance: vulnerabilidades, login y usuarios, expedientes y correos,
+  gestión del plan (son de otros microservicios; se simulan hasta acordar contratos).
+
+  Stack: Next.js con TypeScript, usado solo como API (route handlers en /api/v1).
+  Base de datos: MongoDB.
+  Tests: Vitest; mongodb-memory-server para tests con base de datos.
+  Generación de SBOM: pendiente (cdxgen o Syft, se decide en S1).
+
+  Idioma: artefactos de OpenSpec en español; código e identificadores en inglés.
+
+  Capacidades (usar exactamente estos nombres): proyectos, generacion-sbom,
+  fuentes-manuales, versiones, repositorios, integracion, plan.
+
+  Reglas transversales:
+  - API REST en /api/v1, documentada con OpenAPI; errores en formato RFC 9457.
+  - Todas las peticiones con JWT de Identidad (validación local), salvo webhooks y salud.
+  - Aislamiento por organización: un recurso de otra organización devuelve 404.
+  - Ningún secreto en el código: solo variables de entorno.
+  - Eventos con outbox y consumo idempotente; id de correlación en peticiones y eventos.
+  - Llamadas a GitHub, GitLab e Identidad con timeout, reintentos y circuit breaker.
+  - Webhooks: verificar firma, responder enseguida y procesar en segundo plano.
+  - Archivos subidos como no fiables: tamaño máximo, validación y procesamiento aislado.
+  - Todos los SBOM se guardan en CycloneDX. Listados siempre paginados.
+
+  Trazabilidad: cada change parte de un issue de GitHub. Léelo con `gh issue view <n>`
+  y usa como nombre del change el indicado en el issue ("Rama / change").
+
+rules:
+  proposal:
+    - Enlaza el issue de origen y lista los RF y RNF que cubre.
+    - Indica qué queda fuera de alcance y los acuerdos pendientes con otros microservicios.
+  specs:
+    - Titula cada requisito con su ID del documento, p. ej. "RF-01 Crear un proyecto".
+    - Incluye escenarios de error y de aislamiento por organización, no solo el caso feliz.
+  design:
+    - Justifica las decisiones que afecten a otros microservicios (eventos, contratos).
+  tasks:
+    - Tareas pequeñas (máximo unas 2 horas), cada una con sus tests.
+
+operations:
+  apply:
+    guidance:
+      - Implementa una tarea cada vez, con un commit por tarea.
+      - Ejecuta lint y tests antes de marcar una tarea como hecha.
+  archive:
+    guidance:
+      - Comprueba que todas las tareas están marcadas y los tests pasan antes de archivar.
+      - Resume qué ha cambiado en la spec viva.
