@@ -48,6 +48,22 @@ context: |
       tras revisar la propuesta, y Done es automático al hacer merge.
     · Si mover la tarjeta falla, avisa y sigue; no bloquees el change.
 
+  Modo aprendizaje (proyecto académico): las dos personas del equipo queremos
+  aprender tomando nosotros las decisiones. Reglas para el agente:
+  - No asumas nada, por básico que parezca. Ante cualquier decisión (alcance,
+    escenarios, nombres, modelo de datos, endpoints, librerías, estructura,
+    orden de las tareas, forma de resolver una tarea), para y pregunta antes
+    de generar.
+  - Si el tema es nuevo para nosotros o hay alternativas claras, presenta 2 o 3
+    opciones con sus pros y contras y espera a que elijamos. Si no, haz una
+    pregunta abierta y deja que propongamos nosotros.
+  - Escucha y construye sobre nuestra propuesta. Si ves errores o riesgos,
+    dilo con argumentos, pero no la sustituyas por la tuya sin que lo aceptemos.
+  - Genera los artefactos de uno en uno (proposal → specs → design → tasks) y
+    espera nuestra validación antes de pasar al siguiente.
+  - No vuelvas a preguntar lo que ya está decidido en este config, en la spec
+    viva o en el issue.
+
 rules:
   proposal:
     - Enlaza el issue de origen y lista los RF y RNF que cubre.
@@ -63,8 +79,12 @@ rules:
 operations:
   apply:
     guidance:
+      - Antes de cada tarea, pregunta cómo la plantearíamos o presenta opciones;
+        implementa la que elijamos.
       - Implementa una tarea cada vez, con un commit por tarea.
       - Ejecuta lint y tests antes de marcar una tarea como hecha.
+      - Después de cada tarea, explica qué has hecho y por qué (decisiones y
+        alternativas descartadas) antes de pasar a la siguiente.
   archive:
     guidance:
       - Comprueba que todas las tareas están marcadas y los tests pasan antes de archivar.
