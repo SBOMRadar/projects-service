@@ -31,6 +31,23 @@ context: |
   Trazabilidad: cada change parte de un issue de GitHub. Léelo con `gh issue view <n>`
   y usa como nombre del change el indicado en el issue ("Rama / change").
 
+  Tablero (GitHub Project 1 de la organización SBOMRadar, campo Status):
+  - ID del proyecto: PVT_kwDOFc0-oc4Bv_q8
+  - ID del campo Status: PVTSSF_lADOFc0-oc4Bv_q8zht9u3k
+  - Opciones: Todo=f75ad846, Proposal=72f20114, In Progress=47fc9ee4,
+    In Review=595b7cf6, Done=98236657
+  - Mover una tarjeta: obtén el ID del item del issue con
+    `gh project item-list 1 --owner SBOMRadar --limit 200 --format json`
+    (busca por content.number = número del issue) y cámbialo con
+    `gh project item-edit --project-id PVT_kwDOFc0-oc4Bv_q8 --id <ITEM_ID>
+    --field-id PVTSSF_lADOFc0-oc4Bv_q8zht9u3k --single-select-option-id <OPTION_ID>`.
+  - Reglas:
+    · Al crear la propuesta de un change, mueve su issue a Proposal.
+    · Al archivar el change y abrir el PR (con "Closes #N"), mueve su issue a In Review.
+    · Nunca muevas un issue a In Progress ni a Done: In Progress lo mueve una persona
+      tras revisar la propuesta, y Done es automático al hacer merge.
+    · Si mover la tarjeta falla, avisa y sigue; no bloquees el change.
+
 rules:
   proposal:
     - Enlaza el issue de origen y lista los RF y RNF que cubre.
