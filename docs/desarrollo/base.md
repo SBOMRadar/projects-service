@@ -1,0 +1,248 @@
+# Base de la API
+
+Guía para desarrollar sobre la base de la API (capacidad `base`). El comportamiento
+exigido está en la spec ([`openspec/specs/base/spec.md`](../../openspec/specs/base/spec.md));
+aquí solo se explica cómo usar lo que ya está construido.
+
+## Crear una ruta
+
+Las rutas de `src/app/api` declaran sus handlers con `routeHandlers`, que envuelve cada
+uno con `withApi` (correlación, autenticación, logs y errores `problem+json`) y responde
+405 con el formato común a los métodos que la ruta no implementa. Un test
+(`tests/guard/with-api.test.ts`) falla si algún `route.ts` exporta un handler sin
+`withApi`.
+
+```ts
+// src/app/api/v1/things/route.ts
+import { routeHandlers } from "@/lib/route-handlers";
+
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (request, ctx) => {
+    ctx.log.info("listing things"); // el log lleva ya correlationId, userId y orgId
+    return Response.json({ items: [], org: ctx.user.orgId });
+  },
+  POST: async (request, ctx) => {
+    // ...
+  },
+});
+```
+
+Exporta siempre los seis nombres, aunque la ruta no implemente todos los métodos: los
+que no implementa responden 405 con `Allow`, y `OPTIONS` anuncia solo los reales. Si
+exportases solo `GET`, Next.js respondería a un `POST` con un 405 vacío, sin el formato
+común. `HEAD` lo atiende Next.js a partir de `GET`.
+
+Para una ruta dinámica (`things/[id]/route.ts`), los parámetros llegan ya resueltos
+en `ctx.params`:
+
+```ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (_request, ctx) => {
+    const { id } = ctx.params;
+    // ...
+  },
+});
+```
+
+Las rutas que no existen bajo `/api/v1` responden 404 con el formato común gracias a la
+ruta comodín `src/app/api/v1/[...path]/route.ts`; las rutas reales tienen prioridad
+sobre ella.
+
+`ctx` contiene:
+
+| Campo           | Qué es                                                                        |
+| --------------- | ----------------------------------------------------------------------------- |
+| `correlationId` | Identificador de correlación de la petición                                   |
+| `params`        | Parámetros de la ruta dinámica (vacío si no hay)                              |
+| `log`           | Logger (`pino`) que añade `correlationId` (y `userId` y `orgId`) a cada línea |
+| `user`          | `{ userId, orgId, roles }` del token. Solo en rutas protegidas                |
+
+`withApi` se encarga además de devolver `X-Correlation-Id` en la respuesta.
+
+## Autenticación
+
+Toda ruta exige un JWT de Identidad (`Authorization: Bearer <token>`) salvo que se
+declare pública; el handler de una ruta protegida recibe el usuario en `ctx.user`. Una
+ruta pública se declara con la opción `{ public: true }`, que afecta a todos sus
+métodos y quita `ctx.user` del contexto (el compilador impide usarlo):
+
+```ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
+  { GET: () => Response.json({ status: "ok" }) },
+  { public: true },
+);
+```
+
+Son públicas por diseño la salud, las métricas, el documento OpenAPI y los webhooks;
+`OPTIONS` y la ruta comodín de rutas desconocidas lo son siempre. Cualquier fallo del
+token responde 401 con el mismo mensaje genérico y la cabecera `WWW-Authenticate: Bearer`;
+el motivo real solo se escribe en el log a nivel `debug`.
+
+Si el servicio está mal configurado (falta la clave o no es válida) no es un 401: es un
+500 que se registra en el log.
+
+Las variables de entorno de la autenticación están en el apartado «Variables de entorno».
+El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
+provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
+
+## Devolver errores
+
+No construyas la respuesta de error a mano: lanza un error de aplicación y `withApi`
+lo convierte a `application/problem+json` (RFC 9457) con el identificador de
+correlación.
+
+```ts
+import { MethodNotAllowedError, NotFoundError, ValidationError } from "@/lib/errors";
+
+throw new NotFoundError(); // 404
+throw new ValidationError([{ field: "name", message: "Required" }]); // 400
+throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
+```
+
+También existen `UnauthenticatedError` (401, lo lanza la autenticación) y
+`ServiceUnavailableError` (503, lo lanza `health/ready`).
+
+Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
+sin detalles internos, y se registra en el log con su error completo. Los errores
+previsibles deben tener su propio error de aplicación para no acabar en un 500.
+
+Las respuestas de error usan `type: "about:blank"`; un catálogo común de tipos entre
+microservicios se plantea en la issue B9.
+
+## Métricas
+
+`withApi` mide cada petición con `prom-client`: un contador `http_requests_total` y un
+histograma `http_request_duration_seconds`, con las etiquetas `route`, `method` y
+`status`. Prometheus las lee en `/api/v1/metrics`, junto con las métricas por defecto de
+Node (CPU, memoria, bucle de eventos).
+
+- **`route` es el patrón, no la URL:** `/api/v1/projects/{id}`, deducido de los parámetros
+  de la ruta. No hace falta declarar nada en una ruta nueva. Si una ruta recibe parámetros
+  de varios segmentos (`[...path]`), declara su etiqueta con la opción `route`; el
+  comodín de rutas desconocidas usa `unmatched`. Sin esto, cada URL distinta crearía una
+  serie nueva en Prometheus.
+- **Las rutas de operación no se miden:** `/metrics` y la salud usan
+  `{ public: true, metrics: false }` para que las cifras reflejen solo el uso real.
+- El registro vive en `globalThis` (`src/lib/metrics.ts`): no lo crees en otro sitio.
+- `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
+  exterior.
+
+## Documentar un endpoint (OpenAPI)
+
+El documento se sirve en `GET /api/v1/openapi.json` (público) y se genera con
+`@asteasolutions/zod-to-openapi` a partir de los esquemas Zod. Cada capacidad declara sus
+endpoints en un módulo propio, `src/lib/openapi/<capacidad>.ts`, y lo importa
+`src/lib/openapi/document.ts`:
+
+```ts
+// src/lib/openapi/projects.ts
+import { z } from "zod";
+import { internalError, problemResponse, registry, successHeaders, unauthorized } from "./registry";
+
+export const ProjectSchema = z.object({ _id: z.string(), name: z.string() }).openapi("Project");
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/projects/{id}",
+  summary: "Consulta un proyecto",
+  tags: ["Proyectos"],
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: {
+      description: "El proyecto",
+      headers: successHeaders,
+      content: { "application/json": { schema: ProjectSchema } },
+    },
+    401: unauthorized,
+    404: problemResponse("El proyecto no existe o es de otra organización"),
+    500: internalError,
+  },
+});
+```
+
+- El esquema Zod es la fuente única: la ruta lo usa para validar la petición y el documento
+  para describirla. No dupliques la forma de los datos a mano.
+- Por defecto una operación exige el JWT. Una ruta pública pone `security: []`.
+- Las respuestas de error usan `problemResponse(...)`, que referencia el esquema `Problem`.
+- Un test (`tests/guard/openapi.test.ts`) falla si una ruta de `src/app/api` no está en el
+  documento, o al revés. La ruta comodín de rutas desconocidas es la única excepción.
+
+## Aislamiento por organización
+
+Un usuario solo ve los datos de su organización, y pedir un recurso de otra devuelve 404.
+Para garantizarlo, **el código de negocio no accede a las colecciones directamente**: usa
+un `ScopedRepository`, que se crea con el `orgId` del token y lo añade a toda lectura,
+actualización, borrado e inserción.
+
+```ts
+// src/app/api/v1/projects/[id]/route.ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (_request, ctx) => {
+    const repo = new ScopedRepository<ProjectDoc>(
+      (await getDb()).collection("projects"),
+      ctx.user.orgId, // la organización sale siempre del token, nunca de la petición
+    );
+    const project = await repo.findById(ctx.params.id as string);
+    if (!project) throw new NotFoundError(); // otra organización o inexistente: lo mismo
+    return Response.json(project);
+  },
+});
+```
+
+Reglas:
+
+- El `orgId` viene de `ctx.user.orgId`. Ignora cualquier organización que llegue en la ruta,
+  la query o el cuerpo.
+- Una entidad nueva define su documento extendiendo `OrgOwned` (`_id: string` y `orgId`).
+  El `_id` es un UUID de texto que genera `insert`; un id mal formado no existe y da 404.
+- `findById`, `update` y `delete` devuelven `null` o `false` si no encuentran el recurso:
+  conviértelo tú en `NotFoundError`.
+- `list` siempre pagina: exige `limit` y `offset`, limita el tamaño a 100 y devuelve
+  `{ items, total, limit, offset }`. Cómo se reciben esos parámetros en la query y cómo se
+  presenta la respuesta lo decide cada endpoint.
+- `insert` y `update` ignoran un `orgId` o `_id` recibidos en los datos: no se puede
+  cambiar la organización de un recurso.
+
+`tests/helpers/example-resource.ts` y `tests/isolation/` son la plantilla: un recurso de
+ejemplo con rutas que usan el JWT real y MongoDB en memoria. Al crear una entidad real,
+copia esos tests con ella.
+
+## MongoDB y salud
+
+Para acceder a la base de datos usa `getDb()` de `@/infrastructure/mongo`: abre la
+conexión la primera vez y la reutiliza (vive en `globalThis`). Las variables son
+`MONGODB_URI`, `MONGODB_DB` y `MONGODB_TIMEOUT_MS` (milisegundos que el driver espera a
+que MongoDB responda; 2000 por defecto, para fallar pronto si cae).
+
+- `GET /api/v1/health/live`: el proceso responde. No toca ninguna dependencia, así que
+  un fallo externo no provoca reinicios inútiles.
+- `GET /api/v1/health/ready`: el servicio puede atender peticiones. Ejecuta las
+  comprobaciones de `src/infrastructure/readiness.ts` (hoy, un `ping` a MongoDB) y
+  responde 503 `problem+json` si alguna falla, nombrando la dependencia. El error real
+  solo se escribe en el log.
+
+Para vigilar otra dependencia crítica, añade una entrada a `readinessChecks`. No añadas
+dependencias opcionales (un servicio externo con circuit breaker): si cayera, el servicio
+dejaría de recibir tráfico sin necesidad.
+
+Los tests con base de datos usan `mongodb-memory-server`. La primera ejecución descarga
+el binario de `mongod`, que queda en caché.
+
+## Logs
+
+Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la
+variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
+de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
+
+## Variables de entorno
+
+Copia `.env.example` a `.env.local` y rellena los valores. Ningún secreto va en el código.
+
+| Variable                  | Qué es                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------- |
+| `IDENTITY_JWT_PUBLIC_KEY` | Clave pública de Identidad en PEM (con los saltos de línea escritos como `\n`) |
+| `IDENTITY_JWT_ALGORITHM`  | Algoritmo de firma admitido; `RS256` por defecto. Solo se acepta ese         |
+| `MONGODB_URI`             | URL de conexión a MongoDB                                                    |
+| `MONGODB_DB`              | Nombre de la base de datos                                                   |
+| `MONGODB_TIMEOUT_MS`      | Espera máxima del driver; 2000 por defecto                                   |
+| `LOG_LEVEL`               | Nivel de logs; `info` por defecto                                            |

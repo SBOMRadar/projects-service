@@ -27,6 +27,15 @@ Diapositivas de _Fundamentos de Ingeniería del Software para Sistemas Cloud_.
 | [L07 - Deployment.pdf](teoria/L07%20-%20Deployment.pdf) | Despliegue |
 | [L08 - Persistencia.pdf](teoria/L08%20-%20Persistencia.pdf) | Persistencia |
 
+## `desarrollo/`: guías para desarrollar
+
+Documentos vivos del equipo sobre cómo trabajar con lo que ya está construido. A diferencia
+del resto de `docs/`, se actualizan con cada change. Un documento por capacidad de OpenSpec.
+
+| Documento | Qué contiene | Cuándo consultarlo |
+| --- | --- | --- |
+| [base.md](desarrollo/base.md) | Base de la API: crear rutas con `routeHandlers`, autenticación con el JWT, errores `problem+json`, métricas, documentación OpenAPI, aislamiento por organización, MongoDB y salud, y logs. | Antes de crear o modificar cualquier endpoint. |
+
 ## Añadir un documento
 
 1. Colócalo en la carpeta que le corresponde. Si no encaja en ninguna, se decide en
