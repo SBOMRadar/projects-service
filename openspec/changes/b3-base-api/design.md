@@ -75,7 +75,13 @@ Para probarlo, B3 incluye un recurso de ejemplo y su repositorio **solo en los t
 
 Alternativa descartada: **filtrar a mano en cada consulta**. Un olvido de `orgId` en una sola consulta sería una fuga de datos entre organizaciones.
 
-### D7. Errores `problem+json` y correlación
+### D7. Logs estructurados con `pino`
+
+El servicio escribe sus logs con `pino`, en JSON por la salida estándar y con el nivel tomado de `LOG_LEVEL` (por defecto `info`). `withApi` crea un logger hijo por petición con el `correlationId` y lo pone en el contexto (`ctx.log`), de modo que todas las líneas de una petición se pueden relacionar. Los errores inesperados (500) se registran con el error completo, que nunca se devuelve al cliente. La auditoría (B7) no usa este canal: se guarda en MongoDB como dato de negocio.
+
+Alternativa descartada: **`console.error` con un módulo mínimo**. Sirve para una sola línea de log, pero no da niveles, campos comunes por petición ni redacción de datos sensibles, que se necesitarán a medida que crezca el servicio.
+
+### D8. Errores `problem+json` y correlación
 
 Se define una jerarquía de errores de aplicación (no encontrado, validación, no autenticado…) que `withApi` convierte a `application/problem+json` con `type`, `title`, `status`, `detail`, `instance` y la extensión `correlationId`. Un error no reconocido produce un 500 genérico y se registra en el log con su identificador de correlación, sin exponer su mensaje. Las rutas inexistentes bajo `/api/v1` y los métodos no permitidos pasan por el mismo formato.
 
@@ -93,7 +99,7 @@ El identificador de correlación válido es una cadena de hasta 128 caracteres a
 - [Una ruta nueva sin `withApi` queda sin autenticación] → test que recorre los `route.ts` y falla si alguno no está envuelto.
 - [Contrato del JWT distinto al provisional] → los claims se leen en un único módulo; solo se toca ese y sus tests.
 - [`/api/v1/metrics` expone información interna si el Gateway se configura mal] → acuerdo explícito con el Gateway; las métricas no incluyen datos de negocio ni de usuarios.
-- [Dependencias nuevas (`jose`, `zod`, `zod-to-openapi`, `prom-client`, `mongodb`)] → todas son habituales y estables; se fijan en `package.json` y se comprueban en CI.
+- [Dependencias nuevas (`jose`, `zod`, `zod-to-openapi`, `prom-client`, `mongodb`, `pino`)] → todas son habituales y estables; se fijan en `package.json` y se comprueban en CI.
 - [Un fallo de MongoDB deja el servicio sin tráfico] → es intencionado: `ready` devuelve 503 y `live` sigue en 200 para que no haya reinicios inútiles.
 
 ## Open Questions

@@ -56,5 +56,5 @@ No cubre ningún RF; es infraestructura transversal sobre la que se construyen l
 
 - Código nuevo en `src/` (autenticación, contexto de la petición, errores, correlación, OpenAPI, métricas) y ampliación de `src/app/api/v1/health`.
 - Nuevas variables de entorno para la validación del JWT (sin secretos en el código). Se detallarán en el diseño.
-- Posibles dependencias nuevas (librería JWT, generación o servido de OpenAPI, métricas). Se deciden en el diseño con las alternativas.
+- Posibles dependencias nuevas (librería JWT, generación o servido de OpenAPI, métricas, logs). Se deciden en el diseño con las alternativas.
 - Todas las issues posteriores dependen de esta base; B6 (#38) depende explícitamente de ella.

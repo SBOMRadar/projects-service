@@ -11,7 +11,7 @@
 
 ## 3. `withApi` y rutas
 
-- [ ] 3.1 Crear `withApi` con correlación y conversión de errores, aún sin autenticación; envolver con él el `health` actual; añadir el test guardián que falla si algún `route.ts` no usa `withApi`; y crear `docs/desarrollo/base.md` con la sección de rutas y errores, y su fila en `docs/README.md`. Se verifica con tests de que el id sale en la respuesta y en los errores, y de que el guardián falla ante una ruta sin envolver.
+- [x] 3.1 Instalar `pino` y crear el módulo de logs (`LOG_LEVEL` en `.env.example`); crear `withApi` con correlación, logger por petición y conversión de errores, aún sin autenticación; envolver con él el `health` actual; añadir el test guardián que falla si algún `route.ts` no usa `withApi`; y crear `docs/desarrollo/base.md` con la sección de rutas y errores, y su fila en `docs/README.md`. Se verifica con tests de que el id sale en la respuesta y en los errores, y de que el guardián falla ante una ruta sin envolver.
 - [ ] 3.2 Responder con el formato de error a las rutas desconocidas bajo `/api/v1` (404) y a los métodos no permitidos (405). Se verifica con un test de cada caso.
 
 ## 4. Autenticación
