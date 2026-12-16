@@ -35,6 +35,7 @@ describe("toProblemResponse", () => {
 
     expect(res.status).toBe(401);
     expect(res.headers.get("Content-Type")).toBe(PROBLEM_CONTENT_TYPE);
+    expect(res.headers.get("WWW-Authenticate")).toBe("Bearer");
     expect(body).toMatchObject({ title: "Unauthorized", status: 401 });
   });
 

@@ -7,8 +7,8 @@ aquí solo se explica cómo usar lo que ya está construido.
 ## Crear una ruta
 
 Las rutas de `src/app/api` declaran sus handlers con `routeHandlers`, que envuelve cada
-uno con `withApi` (correlación, logs y errores `problem+json`) y responde 405 con el
-formato común a los métodos que la ruta no implementa. Un test
+uno con `withApi` (correlación, autenticación, logs y errores `problem+json`) y responde
+405 con el formato común a los métodos que la ruta no implementa. Un test
 (`tests/guard/with-api.test.ts`) falla si algún `route.ts` exporta un handler sin
 `withApi`.
 
@@ -18,8 +18,8 @@ import { routeHandlers } from "@/lib/route-handlers";
 
 export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
   GET: async (request, ctx) => {
-    ctx.log.info("listing things"); // el log lleva ya el correlationId
-    return Response.json({ items: [] });
+    ctx.log.info("listing things"); // el log lleva ya correlationId, userId y orgId
+    return Response.json({ items: [], org: ctx.user.orgId });
   },
   POST: async (request, ctx) => {
     // ...
@@ -50,13 +50,46 @@ sobre ella.
 
 `ctx` contiene:
 
-| Campo           | Qué es                                                         |
-| --------------- | -------------------------------------------------------------- |
-| `correlationId` | Identificador de correlación de la petición                    |
-| `params`        | Parámetros de la ruta dinámica (vacío si no hay)               |
-| `log`           | Logger (`pino`) que añade el `correlationId` a cada línea      |
+| Campo           | Qué es                                                                        |
+| --------------- | ----------------------------------------------------------------------------- |
+| `correlationId` | Identificador de correlación de la petición                                   |
+| `params`        | Parámetros de la ruta dinámica (vacío si no hay)                              |
+| `log`           | Logger (`pino`) que añade `correlationId` (y `userId` y `orgId`) a cada línea |
+| `user`          | `{ userId, orgId, roles }` del token. Solo en rutas protegidas                |
 
 `withApi` se encarga además de devolver `X-Correlation-Id` en la respuesta.
+
+## Autenticación
+
+Toda ruta exige un JWT de Identidad (`Authorization: Bearer <token>`) salvo que se
+declare pública; el handler de una ruta protegida recibe el usuario en `ctx.user`. Una
+ruta pública se declara con la opción `{ public: true }`, que afecta a todos sus
+métodos y quita `ctx.user` del contexto (el compilador impide usarlo):
+
+```ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
+  { GET: () => Response.json({ status: "ok" }) },
+  { public: true },
+);
+```
+
+Son públicas por diseño la salud, las métricas, el documento OpenAPI y los webhooks;
+`OPTIONS` y la ruta comodín de rutas desconocidas lo son siempre. Cualquier fallo del
+token responde 401 con el mismo mensaje genérico y la cabecera `WWW-Authenticate: Bearer`;
+el motivo real solo se escribe en el log a nivel `debug`.
+
+Si el servicio está mal configurado (falta la clave o no es válida) no es un 401: es un
+500 que se registra en el log.
+
+Variables de entorno (ver `.env.example`):
+
+| Variable                  | Qué es                                                                    |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `IDENTITY_JWT_PUBLIC_KEY` | Clave pública de Identidad en PEM (con los saltos de línea escritos `\n`) |
+| `IDENTITY_JWT_ALGORITHM`  | Algoritmo de firma admitido; `RS256` por defecto. Solo se acepta ese      |
+
+El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
+provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
 
 ## Devolver errores
 

@@ -1,5 +1,7 @@
+import { authenticate } from "./auth";
 import { CORRELATION_HEADER, resolveCorrelationId } from "./correlation";
-import { AppError } from "./errors";
+import { AppError, UnauthenticatedError } from "./errors";
+import type { AuthUser } from "./jwt";
 import { logger, type Logger } from "./logger";
 import { toProblemResponse } from "./problem";
 
@@ -8,35 +10,69 @@ export interface RouteContext {
   params: Promise<Record<string, string | string[]>>;
 }
 
-/** Datos de la petición que `withApi` pone a disposición del handler. */
-export interface ApiContext {
+/** Datos de la petición disponibles en una ruta pública. */
+export interface PublicApiContext {
   correlationId: string;
   params: Record<string, string | string[]>;
   log: Logger;
 }
 
+/** Datos de la petición en una ruta protegida: además, el usuario autenticado. */
+export interface ApiContext extends PublicApiContext {
+  user: AuthUser;
+}
+
+export type PublicApiHandler = (
+  request: Request,
+  ctx: PublicApiContext,
+) => Response | Promise<Response>;
 export type ApiHandler = (request: Request, ctx: ApiContext) => Response | Promise<Response>;
+
+export interface WithApiOptions {
+  /** La ruta no exige JWT (salud, métricas, OpenAPI, webhooks…). */
+  public: true;
+}
+
+export type WrappedHandler = (request: Request, routeContext?: RouteContext) => Promise<Response>;
 
 /** Marca interna para que el test guardián reconozca los handlers envueltos. */
 const WITH_API = Symbol.for("projects-service.withApi");
 
 /**
- * Envuelve el handler de una ruta con lo común a toda la API:
- * identificador de correlación, logger por petición y conversión de errores
- * a `application/problem+json`. Toda ruta de `src/app/api` debe usarlo.
+ * Envuelve el handler de una ruta con lo común a toda la API: identificador de
+ * correlación, logger por petición, autenticación con el JWT de Identidad y
+ * conversión de errores a `application/problem+json`. Toda ruta de
+ * `src/app/api` debe usarlo.
+ *
+ * Por defecto la ruta exige JWT y el handler recibe `ctx.user`. Una ruta pública
+ * se declara con `{ public: true }` y su handler no tiene `ctx.user`.
  */
-export function withApi(handler: ApiHandler) {
-  const wrapped = async (request: Request, routeContext?: RouteContext) => {
+export function withApi(handler: ApiHandler): WrappedHandler;
+export function withApi(handler: PublicApiHandler, options: WithApiOptions): WrappedHandler;
+export function withApi(
+  handler: ApiHandler | PublicApiHandler,
+  options?: WithApiOptions,
+): WrappedHandler {
+  const wrapped: WrappedHandler = async (request, routeContext) => {
     const correlationId = resolveCorrelationId(request.headers);
     const { pathname } = new URL(request.url);
-    const log = logger.child({ correlationId });
+    let log = logger.child({ correlationId });
 
     let response: Response;
     try {
       const params = routeContext ? await routeContext.params : {};
-      response = await handler(request, { correlationId, params, log });
+      if (options?.public) {
+        response = await (handler as PublicApiHandler)(request, { correlationId, params, log });
+      } else {
+        const user = await authenticate(request);
+        log = log.child({ userId: user.userId, orgId: user.orgId });
+        response = await (handler as ApiHandler)(request, { correlationId, params, log, user });
+      }
     } catch (error) {
-      if (!(error instanceof AppError)) {
+      if (error instanceof UnauthenticatedError) {
+        // El motivo real del 401 solo se registra; al cliente no se le cuenta.
+        log.debug({ err: error.cause }, "Authentication failed");
+      } else if (!(error instanceof AppError)) {
         log.error({ err: error, method: request.method, path: pathname }, "Unhandled error");
       }
       response = toProblemResponse(error, { correlationId, instance: pathname });

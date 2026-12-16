@@ -6,9 +6,12 @@ import { withApi } from "@/lib/with-api";
  * de error común (sin esto, Next.js devolvería su página 404 en HTML).
  * Las rutas reales tienen prioridad sobre este comodín.
  */
-const notFound = withApi(() => {
-  throw new NotFoundError("The requested route does not exist.");
-});
+const notFound = withApi(
+  () => {
+    throw new NotFoundError("The requested route does not exist.");
+  },
+  { public: true },
+);
 
 export const GET = notFound;
 export const POST = notFound;

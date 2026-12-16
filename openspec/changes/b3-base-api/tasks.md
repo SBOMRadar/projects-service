@@ -17,7 +17,7 @@
 ## 4. Autenticación
 
 - [x] 4.1 Crear el módulo de validación del JWT con `jose`: firma, algoritmo configurado, expiración obligatoria y lectura de `sub`, `org_id` y `roles` en un único punto (RNF-01). Se verifica con tests, usando un par de claves generado en el test, de token válido, caducado, sin `exp`, con firma inválida, con `alg: none`, con confusión de algoritmo (HS256 firmado con la clave pública) y sin `sub` o sin `org_id`, y de configuración incorrecta (error que no es 401).
-- [ ] 4.2 Integrar la autenticación en `withApi`, con `{ public: true }` para las rutas exentas y `WWW-Authenticate: Bearer` en los 401; documentar en `docs/desarrollo/base.md` la autenticación y las variables de entorno. Se verifica con tests de 401 sin token, con token inválido y de rutas públicas accesibles sin token.
+- [x] 4.2 Integrar la autenticación en `withApi`, con `{ public: true }` para las rutas exentas y `WWW-Authenticate: Bearer` en los 401; documentar en `docs/desarrollo/base.md` la autenticación y las variables de entorno. Se verifica con tests de 401 sin token, con token inválido y de rutas públicas accesibles sin token.
 
 ## 5. Métricas
 
