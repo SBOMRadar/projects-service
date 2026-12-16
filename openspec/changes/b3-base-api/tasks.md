@@ -29,7 +29,7 @@
 
 ## 7. Aislamiento por organización
 
-- [ ] 7.1 Crear un repositorio acotado de ejemplo y su recurso, solo para los tests, que añada el `orgId` del token a todo filtro e inserción (RNF-02); documentar en `docs/desarrollo/base.md` el patrón del repositorio acotado. Se verifica con tests de recurso propio (200), de otra organización (404), de listados acotados y de una organización indicada en la petición que se ignora.
+- [x] 7.1 Crear la clase `ScopedRepository` que añade el `orgId` del token a todo filtro e inserción (RNF-02, con `_id` UUID y listados paginados), y un recurso de ejemplo con rutas de ejemplo solo para los tests; documentar en `docs/desarrollo/base.md` el patrón del repositorio acotado. Se verifica con tests de recurso propio (200), de otra organización (404), de listados acotados y de una organización indicada en la petición que se ignora.
 
 ## 8. OpenAPI
 

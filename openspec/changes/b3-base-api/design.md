@@ -73,7 +73,9 @@ Alternativa descartada: **Mongoose**. Aporta esquemas y validación integrados, 
 
 El código que accede a MongoDB lo hace solo a través de repositorios que se crean con el `orgId` del token (`exampleRepository(ctx.orgId)`). El repositorio añade ese `orgId` a todo filtro de lectura, actualización y borrado, y a cada documento insertado. Pedir un recurso de otra organización no lo encuentra y el handler devuelve 404, indistinguible de un recurso inexistente. El `orgId` nunca se toma de la ruta, la query ni el cuerpo.
 
-Para probarlo, B3 incluye un recurso de ejemplo y su repositorio **solo en los tests** (con `mongodb-memory-server`), sin exponerlo en la API real. Las issues siguientes lo usan como plantilla.
+La clase `ScopedRepository<T>` (`src/infrastructure/scoped-repository.ts`) ofrece `findById`, `list`, `insert`, `update` y `delete`. Los documentos tienen `_id` de texto (UUID generado al insertar, de modo que un id mal formado simplemente no existe y da 404 sin validación extra) y `orgId`. `insert` y `update` ignoran cualquier `orgId` o `_id` recibido en los datos. `list` siempre es paginado (`limit` y `offset`, con un máximo de 100 y orden estable por `_id`) y devuelve el total. Cuando el recurso no se encuentra devuelven `null` o `false`; convertirlo en un 404 es cosa del handler.
+
+Para probarlo, B3 incluye un recurso de ejemplo y su repositorio **solo en los tests**, con rutas de ejemplo que usan el JWT real y MongoDB en memoria, sin exponerlos en la API real. Las issues siguientes lo usan como plantilla.
 
 Alternativa descartada: **filtrar a mano en cada consulta**. Un olvido de `orgId` en una sola consulta sería una fuga de datos entre organizaciones.
 

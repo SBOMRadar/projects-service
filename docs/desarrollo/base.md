@@ -130,6 +130,46 @@ Node (CPU, memoria, bucle de eventos).
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
 
+## Aislamiento por organización
+
+Un usuario solo ve los datos de su organización, y pedir un recurso de otra devuelve 404.
+Para garantizarlo, **el código de negocio no accede a las colecciones directamente**: usa
+un `ScopedRepository`, que se crea con el `orgId` del token y lo añade a toda lectura,
+actualización, borrado e inserción.
+
+```ts
+// src/app/api/v1/projects/[id]/route.ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (_request, ctx) => {
+    const repo = new ScopedRepository<ProjectDoc>(
+      (await getDb()).collection("projects"),
+      ctx.user.orgId, // la organización sale siempre del token, nunca de la petición
+    );
+    const project = await repo.findById(ctx.params.id as string);
+    if (!project) throw new NotFoundError(); // otra organización o inexistente: lo mismo
+    return Response.json(project);
+  },
+});
+```
+
+Reglas:
+
+- El `orgId` viene de `ctx.user.orgId`. Ignora cualquier organización que llegue en la ruta,
+  la query o el cuerpo.
+- Una entidad nueva define su documento extendiendo `OrgOwned` (`_id: string` y `orgId`).
+  El `_id` es un UUID de texto que genera `insert`; un id mal formado no existe y da 404.
+- `findById`, `update` y `delete` devuelven `null` o `false` si no encuentran el recurso:
+  conviértelo tú en `NotFoundError`.
+- `list` siempre pagina: exige `limit` y `offset`, limita el tamaño a 100 y devuelve
+  `{ items, total, limit, offset }`. Cómo se reciben esos parámetros en la query y cómo se
+  presenta la respuesta lo decide cada endpoint.
+- `insert` y `update` ignoran un `orgId` o `_id` recibidos en los datos: no se puede
+  cambiar la organización de un recurso.
+
+`tests/helpers/example-resource.ts` y `tests/isolation/` son la plantilla: un recurso de
+ejemplo con rutas que usan el JWT real y MongoDB en memoria. Al crear una entidad real,
+copia esos tests con ella.
+
 ## MongoDB y salud
 
 Para acceder a la base de datos usa `getDb()` de `@/infrastructure/mongo`: abre la
