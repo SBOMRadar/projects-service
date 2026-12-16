@@ -33,7 +33,7 @@
 
 ## 8. OpenAPI
 
-- [ ] 8.1 Registrar los esquemas con `zod-to-openapi`, generar el documento con la seguridad JWT y el esquema de error, y servirlo sin autenticación en `/api/v1/openapi.json` (RNF-17); documentar en `docs/desarrollo/base.md` cómo registrar un endpoint. Se verifica con un test que valida la estructura del documento y comprueba que declara la seguridad JWT y el formato de error.
+- [x] 8.1 Registrar los esquemas con `zod-to-openapi`, generar el documento con la seguridad JWT y el esquema de error, y servirlo sin autenticación en `/api/v1/openapi.json` (RNF-17); documentar en `docs/desarrollo/base.md` cómo registrar un endpoint. Se verifica con un test que valida la estructura del documento y comprueba que declara la seguridad JWT y el formato de error.
 
 ## 9. Cierre
 

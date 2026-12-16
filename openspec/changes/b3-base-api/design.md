@@ -50,7 +50,7 @@ Alternativas descartadas:
 
 ### D3. Esquemas con Zod y documento OpenAPI generado con `zod-to-openapi`
 
-Los datos de entrada se describen con esquemas Zod. De cada esquema se obtienen la validación de la petición (que alimenta el 400 de RNF-19), el tipo de TypeScript y la parte correspondiente del documento OpenAPI mediante `@asteasolutions/zod-to-openapi`. El documento se genera al arrancar y se sirve en `/api/v1/openapi.json`. Describe la seguridad con JWT y el esquema de error `problem+json`. Cada ruta registra su definición junto a su handler.
+Los datos de entrada se describen con esquemas Zod. De cada esquema se obtienen la validación de la petición (que alimenta el 400 de RNF-19), el tipo de TypeScript y la parte correspondiente del documento OpenAPI mediante `@asteasolutions/zod-to-openapi`. El documento (OpenAPI 3.1) se genera una vez por proceso y se sirve en `/api/v1/openapi.json`. Describe la seguridad con JWT (exigida por defecto; las rutas públicas la desactivan) y el esquema de error `problem+json`. Cada capacidad declara sus endpoints en un módulo propio (`src/lib/openapi/<capacidad>.ts`) que comparte los esquemas Zod con las rutas; `document.ts` los reúne sin importar los `route.ts`. Un test comprueba que las rutas de `src/app/api` y las del documento coinciden en ambos sentidos, y otro valida el documento con un validador de OpenAPI.
 
 Alternativas descartadas:
 

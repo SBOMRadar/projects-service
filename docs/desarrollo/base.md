@@ -130,6 +130,46 @@ Node (CPU, memoria, bucle de eventos).
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
 
+## Documentar un endpoint (OpenAPI)
+
+El documento se sirve en `GET /api/v1/openapi.json` (público) y se genera con
+`@asteasolutions/zod-to-openapi` a partir de los esquemas Zod. Cada capacidad declara sus
+endpoints en un módulo propio, `src/lib/openapi/<capacidad>.ts`, y lo importa
+`src/lib/openapi/document.ts`:
+
+```ts
+// src/lib/openapi/projects.ts
+import { z } from "zod";
+import { internalError, problemResponse, registry, successHeaders, unauthorized } from "./registry";
+
+export const ProjectSchema = z.object({ _id: z.string(), name: z.string() }).openapi("Project");
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/projects/{id}",
+  summary: "Consulta un proyecto",
+  tags: ["Proyectos"],
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: {
+      description: "El proyecto",
+      headers: successHeaders,
+      content: { "application/json": { schema: ProjectSchema } },
+    },
+    401: unauthorized,
+    404: problemResponse("El proyecto no existe o es de otra organización"),
+    500: internalError,
+  },
+});
+```
+
+- El esquema Zod es la fuente única: la ruta lo usa para validar la petición y el documento
+  para describirla. No dupliques la forma de los datos a mano.
+- Por defecto una operación exige el JWT. Una ruta pública pone `security: []`.
+- Las respuestas de error usan `problemResponse(...)`, que referencia el esquema `Problem`.
+- Un test (`tests/guard/openapi.test.ts`) falla si una ruta de `src/app/api` no está en el
+  documento, o al revés. La ruta comodín de rutas desconocidas es la única excepción.
+
 ## Aislamiento por organización
 
 Un usuario solo ve los datos de su organización, y pedir un recurso de otra devuelve 404.
