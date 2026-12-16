@@ -6,7 +6,7 @@
 
 ## 2. Errores y correlación
 
-- [ ] 2.1 Crear los errores de aplicación y su conversión a `application/problem+json` (RNF-19), sin filtrar detalles internos en los 500. Se verifica con tests unitarios de 400 (con campos inválidos), 401, 404 y 500.
+- [x] 2.1 Crear los errores de aplicación y su conversión a `application/problem+json` (RNF-19), sin filtrar detalles internos en los 500. Se verifica con tests unitarios de 400 (con campos inválidos), 401, 404 y 500.
 - [ ] 2.2 Crear el módulo de identificador de correlación: lectura de `X-Correlation-Id`, validación (hasta 128 caracteres alfanuméricos, `-` y `_`) y generación de un UUID (RNF-14). Se verifica con tests unitarios de id válido, ausente y no válido.
 
 ## 3. `withApi` y rutas
