@@ -2,7 +2,7 @@
 
 ## 1. Preparación
 
-- [ ] 1.1 Instalar `jose`, `zod`, `@asteasolutions/zod-to-openapi`, `prom-client` y `mongodb`, y `mongodb-memory-server` como dependencia de desarrollo; documentar `JWT_PUBLIC_KEY`, `JWT_ALGORITHM` y `MONGODB_URI` en `.env.example`. Se verifica con `npm install` y `npm run typecheck` sin errores.
+- [x] 1.1 Instalar `jose`, `zod`, `@asteasolutions/zod-to-openapi`, `prom-client` y `mongodb`, y `mongodb-memory-server` como dependencia de desarrollo; documentar `IDENTITY_JWT_PUBLIC_KEY`, `IDENTITY_JWT_ALGORITHM` y `MONGODB_URI` en `.env.example`. Se verifica con `npm install` y `npm run typecheck` sin errores.
 
 ## 2. Errores y correlación
 

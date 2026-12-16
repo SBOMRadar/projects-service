@@ -38,7 +38,7 @@ Alternativas descartadas:
 
 ### D2. Validación de JWT con `jose` y clave pública en variable de entorno
 
-Se valida con `jose` la firma, la expiración y la presencia de `sub` y `org_id`. La clave pública y el algoritmo se leen de variables de entorno: `JWT_PUBLIC_KEY` (PEM) y `JWT_ALGORITHM` (por defecto RS256). Solo se acepta el algoritmo configurado, lo que descarta `none` y los cambios de algoritmo. Los claims se leen en una sola función, para que ajustar el contrato con Identidad no afecte al resto del código. Un 401 incluye la cabecera `WWW-Authenticate: Bearer`.
+Se valida con `jose` la firma, la expiración y la presencia de `sub` y `org_id`. La clave pública y el algoritmo se leen de variables de entorno: `IDENTITY_JWT_PUBLIC_KEY` (PEM) y `IDENTITY_JWT_ALGORITHM` (por defecto RS256). Solo se acepta el algoritmo configurado, lo que descarta `none` y los cambios de algoritmo. Los claims se leen en una sola función, para que ajustar el contrato con Identidad no afecte al resto del código. Un 401 incluye la cabecera `WWW-Authenticate: Bearer`.
 
 Alternativas descartadas:
 
