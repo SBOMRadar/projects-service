@@ -28,6 +28,13 @@ context: |
   - Archivos subidos como no fiables: tamaño máximo, validación y procesamiento aislado.
   - Todos los SBOM se guardan en CycloneDX. Listados siempre paginados.
 
+  Documentación de referencia: en docs/ (índice en docs/README.md).
+  - docs/proyecto/: análisis funcional del microservicio (fuente de los RF y RNF),
+    propuesta de SBOM Radar y enunciado de la asignatura.
+  - docs/teoria/: diapositivas de la asignatura.
+  Consúltala al proponer un change (alcance, RF y RNF) y al tomar decisiones de
+  arquitectura. Si contradice a este config o a la spec viva, pregunta antes de seguir.
+
   Trazabilidad: cada change parte de un issue de GitHub. Léelo con `gh issue view <n>`
   y usa como nombre del change el indicado en el issue ("Rama / change").
 

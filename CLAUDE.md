@@ -12,6 +12,22 @@ está en openspec/config.yaml: léelo antes de trabajar.
 - Nunca hagas commit ni push directamente a main: todo entra por PR, y la
   descripción del PR incluye "Closes #N".
 - Un commit por tarea, con un mensaje que diga qué tarea cierra.
+- No dejes ninguna referencia a la IA en commits, descripciones de PR ni
+  comentarios: sin `Co-Authored-By`, sin «Generated with Claude Code» ni
+  atribuciones similares. El único autor es la persona del equipo (David o
+  Fernando).
+
+## Documentación de referencia
+
+En docs/ está la documentación del proyecto y de la asignatura (índice en
+docs/README.md, con qué contiene cada documento y cuándo consultarlo):
+
+- docs/proyecto/: análisis funcional del microservicio (fuente de los RF y RNF),
+  propuesta de SBOM Radar y enunciado de la asignatura.
+- docs/teoria/: diapositivas de la asignatura.
+
+Consúltala antes de decidir alcance, requisitos o arquitectura. Si algo
+contradice a openspec/config.yaml o a la spec viva, pregunta antes de seguir.
 
 ## Comandos
 
