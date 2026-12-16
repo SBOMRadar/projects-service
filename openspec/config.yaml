@@ -14,7 +14,7 @@ context: |
 
   Idioma: artefactos de OpenSpec en español; código e identificadores en inglés.
 
-  Capacidades (usar exactamente estos nombres): proyectos, generacion-sbom,
+  Capacidades (usar exactamente estos nombres): base, proyectos, generacion-sbom,
   fuentes-manuales, versiones, repositorios, integracion, plan.
 
   Reglas transversales:
