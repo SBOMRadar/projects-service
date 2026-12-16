@@ -67,7 +67,9 @@ export function withApi(
     let params: Record<string, string | string[]> = {};
     let response: Response;
     try {
-      params = routeContext ? await routeContext.params : {};
+      // En las rutas sin parámetros Next.js entrega `params` como una promesa que
+      // resuelve a `undefined`, no a un objeto vacío.
+      params = (await routeContext?.params) ?? {};
       if (options?.public) {
         response = await (handler as PublicApiHandler)(request, { correlationId, params, log });
       } else {
@@ -86,13 +88,18 @@ export function withApi(
     }
 
     if (options?.metrics !== false) {
-      const labels = {
-        route: options?.route ?? routeLabel(pathname, params),
-        method: request.method,
-        status: String(response.status),
-      };
-      metrics.requests.inc(labels);
-      metrics.duration.observe(labels, (performance.now() - startedAt) / 1000);
+      // Medir es secundario: un fallo aquí nunca debe romper la petición.
+      try {
+        const labels = {
+          route: options?.route ?? routeLabel(pathname, params),
+          method: request.method,
+          status: String(response.status),
+        };
+        metrics.requests.inc(labels);
+        metrics.duration.observe(labels, (performance.now() - startedAt) / 1000);
+      } catch (error) {
+        log.error({ err: error }, "Failed to record request metrics");
+      }
     }
 
     // Se copia la respuesta para no depender de que sus cabeceras sean mutables.

@@ -233,4 +233,36 @@ describe("withApi (métricas)", () => {
 
     expect(await requestSeries()).toEqual([]);
   });
+
+  it("mide una ruta sin parámetros aunque Next.js entregue params como undefined", async () => {
+    const GET = withApi(() => Response.json({}), publicRoute);
+    const routeContext = { params: Promise.resolve(undefined) } as unknown as {
+      params: Promise<Record<string, string>>;
+    };
+
+    const res = await GET(new Request("http://localhost/api/v1/things"), routeContext);
+
+    expect(res.status).toBe(200);
+    expect(await requestSeries()).toEqual([
+      { labels: { route: "/api/v1/things", method: "GET", status: "200" }, value: 1 },
+    ]);
+  });
+
+  it("un fallo al medir no rompe la petición y se registra en el log", async () => {
+    const failure = new Error("registry broken");
+    const spy = vi.spyOn(metrics.requests, "inc").mockImplementation(() => {
+      throw failure;
+    });
+    const GET = withApi(() => Response.json({ ok: true }), publicRoute);
+
+    const res = await GET(new Request(url));
+    spy.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fakeLog.error).toHaveBeenCalledWith(
+      { err: failure },
+      "Failed to record request metrics",
+    );
+  });
 });
