@@ -8,6 +8,8 @@ export class AppError extends Error {
     readonly status: number,
     readonly title: string,
     detail?: string,
+    /** Cabeceras que se añaden a la respuesta de error (p. ej. `Allow`). */
+    readonly headers: Record<string, string> = {},
   ) {
     super(detail ?? title);
     this.name = new.target.name;
@@ -34,5 +36,13 @@ export class UnauthenticatedError extends AppError {
 export class NotFoundError extends AppError {
   constructor(detail = "The requested resource was not found.") {
     super(404, "Not Found", detail);
+  }
+}
+
+export class MethodNotAllowedError extends AppError {
+  constructor(method: string, allow: string) {
+    super(405, "Method Not Allowed", `Method ${method} is not allowed for this resource.`, {
+      Allow: allow,
+    });
   }
 }

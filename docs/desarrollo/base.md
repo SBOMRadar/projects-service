@@ -6,28 +6,47 @@ aquí solo se explica cómo usar lo que ya está construido.
 
 ## Crear una ruta
 
-Toda ruta de `src/app/api` envuelve su handler con `withApi`. Un test
-(`tests/guard/with-api.test.ts`) falla si algún `route.ts` exporta un handler sin él.
+Las rutas de `src/app/api` declaran sus handlers con `routeHandlers`, que envuelve cada
+uno con `withApi` (correlación, logs y errores `problem+json`) y responde 405 con el
+formato común a los métodos que la ruta no implementa. Un test
+(`tests/guard/with-api.test.ts`) falla si algún `route.ts` exporta un handler sin
+`withApi`.
 
 ```ts
 // src/app/api/v1/things/route.ts
-import { withApi } from "@/lib/with-api";
+import { routeHandlers } from "@/lib/route-handlers";
 
-export const GET = withApi(async (request, ctx) => {
-  ctx.log.info("listing things"); // el log lleva ya el correlationId
-  return Response.json({ items: [] });
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (request, ctx) => {
+    ctx.log.info("listing things"); // el log lleva ya el correlationId
+    return Response.json({ items: [] });
+  },
+  POST: async (request, ctx) => {
+    // ...
+  },
 });
 ```
+
+Exporta siempre los seis nombres, aunque la ruta no implemente todos los métodos: los
+que no implementa responden 405 con `Allow`, y `OPTIONS` anuncia solo los reales. Si
+exportases solo `GET`, Next.js respondería a un `POST` con un 405 vacío, sin el formato
+común. `HEAD` lo atiende Next.js a partir de `GET`.
 
 Para una ruta dinámica (`things/[id]/route.ts`), los parámetros llegan ya resueltos
 en `ctx.params`:
 
 ```ts
-export const GET = withApi(async (_request, ctx) => {
-  const { id } = ctx.params;
-  // ...
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
+  GET: async (_request, ctx) => {
+    const { id } = ctx.params;
+    // ...
+  },
 });
 ```
+
+Las rutas que no existen bajo `/api/v1` responden 404 con el formato común gracias a la
+ruta comodín `src/app/api/v1/[...path]/route.ts`; las rutas reales tienen prioridad
+sobre ella.
 
 `ctx` contiene:
 
@@ -50,6 +69,7 @@ import { NotFoundError, ValidationError } from "@/lib/errors";
 
 throw new NotFoundError(); // 404
 throw new ValidationError([{ field: "name", message: "Required" }]); // 400
+throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico

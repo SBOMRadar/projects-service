@@ -35,6 +35,6 @@ export function toProblemResponse(error: unknown, ctx: ProblemContext): Response
 
   return new Response(JSON.stringify(body), {
     status: appError.status,
-    headers: { "Content-Type": PROBLEM_CONTENT_TYPE },
+    headers: { ...appError.headers, "Content-Type": PROBLEM_CONTENT_TYPE },
   });
 }

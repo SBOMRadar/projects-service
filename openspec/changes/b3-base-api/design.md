@@ -29,6 +29,8 @@ Restricciones: ningún secreto en el código (solo variables de entorno); el con
 
 Cada ruta exporta su handler envuelto con `withApi(handler, opciones)`. El envoltorio, por este orden: (1) obtiene o genera el identificador de correlación; (2) si la ruta no es pública, valida el JWT y construye el contexto con `userId` y `orgId`; (3) ejecuta el handler; (4) convierte cualquier error en `problem+json`; (5) registra las métricas de la petición; (6) devuelve `X-Correlation-Id` en la respuesta. Las rutas públicas se marcan con `{ public: true }`.
 
+Para que los métodos no implementados de una ruta respondan 405 con el formato común (Next.js devolvería un 405 vacío), las rutas declaran sus handlers con `routeHandlers({ GET, POST… })`, que envuelve cada método con `withApi`, responde 405 con `Allow` a los demás y exporta `OPTIONS` con el `Allow` real. Las rutas desconocidas bajo `/api/v1` las captura una ruta comodín `[...path]` que responde 404 con el mismo formato.
+
 Un test recorre los archivos `route.ts` y falla si alguno exporta un handler sin `withApi`, para que una ruta nueva no se quede sin autenticación por olvido.
 
 Alternativas descartadas:

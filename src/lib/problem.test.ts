@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { NotFoundError, UnauthenticatedError, ValidationError } from "./errors";
+import {
+  MethodNotAllowedError,
+  NotFoundError,
+  UnauthenticatedError,
+  ValidationError,
+} from "./errors";
 import { PROBLEM_CONTENT_TYPE, toProblemResponse } from "./problem";
 
 const ctx = { correlationId: "corr-123", instance: "/api/v1/projects/42" };
@@ -45,6 +50,16 @@ describe("toProblemResponse", () => {
       correlationId: ctx.correlationId,
     });
     expect(body).not.toHaveProperty("errors");
+  });
+
+  it("devuelve 405 con la cabecera Allow", async () => {
+    const res = toProblemResponse(new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"), ctx);
+    const body = await res.json();
+
+    expect(res.status).toBe(405);
+    expect(res.headers.get("Content-Type")).toBe(PROBLEM_CONTENT_TYPE);
+    expect(res.headers.get("Allow")).toBe("GET, HEAD, OPTIONS");
+    expect(body).toMatchObject({ title: "Method Not Allowed", status: 405 });
   });
 
   it("devuelve 500 genérico sin filtrar el mensaje interno", async () => {
