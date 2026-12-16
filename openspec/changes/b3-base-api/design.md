@@ -40,7 +40,7 @@ Alternativas descartadas:
 
 ### D2. Validación de JWT con `jose` y clave pública en variable de entorno
 
-Se valida con `jose` la firma, la expiración y la presencia de `sub` y `org_id`. La clave pública y el algoritmo se leen de variables de entorno: `IDENTITY_JWT_PUBLIC_KEY` (PEM) y `IDENTITY_JWT_ALGORITHM` (por defecto RS256). Solo se acepta el algoritmo configurado, lo que descarta `none` y los cambios de algoritmo. Los claims se leen en una sola función, para que ajustar el contrato con Identidad no afecte al resto del código. Un 401 incluye la cabecera `WWW-Authenticate: Bearer`.
+Se valida con `jose` la firma, la expiración (obligatoria: un token sin `exp` se rechaza) y la presencia de `sub` y `org_id`; `roles` se lee si viene (lista de textos, vacía si falta o no es válida) y no se usa para autorizar. La clave pública y el algoritmo se leen de variables de entorno: `IDENTITY_JWT_PUBLIC_KEY` (PEM) y `IDENTITY_JWT_ALGORITHM` (por defecto RS256). Solo se acepta el algoritmo configurado, lo que descarta `none` y los cambios de algoritmo. Los claims se leen en una sola función, para que ajustar el contrato con Identidad no afecte al resto del código. Todos los fallos de validación producen el mismo 401 con un mensaje genérico, y la causa real viaja como `cause` del error para registrarla en el log sin exponerla. La clave se carga de forma perezosa y se guarda en caché tras el primer uso; si la configuración es incorrecta (variable ausente o clave inválida) se lanza un error normal, que acaba en un 500 genérico, no en un 401. Un 401 incluye la cabecera `WWW-Authenticate: Bearer`.
 
 Alternativas descartadas:
 

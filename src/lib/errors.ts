@@ -28,8 +28,10 @@ export class ValidationError extends AppError {
 }
 
 export class UnauthenticatedError extends AppError {
-  constructor(detail = "Authentication is required.") {
+  /** `cause` guarda el motivo real del fallo para el log; nunca se devuelve al cliente. */
+  constructor(detail = "Authentication is required.", cause?: unknown) {
     super(401, "Unauthorized", detail);
+    this.cause = cause;
   }
 }
 

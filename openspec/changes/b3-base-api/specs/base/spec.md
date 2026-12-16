@@ -8,7 +8,7 @@ Reglas transversales de la API del microservicio de proyectos e ingesta: autenti
 
 ### Requirement: RNF-01 Autenticación con el JWT de Identidad
 
-Toda petición a `/api/v1` MUST llevar un JWT de Identidad válido en la cabecera `Authorization: Bearer`, salvo las rutas de salud, las métricas, el documento OpenAPI y los webhooks. El token se valida de forma local y debe incluir `sub` (id del usuario) y `org_id` (id de su organización).
+Toda petición a `/api/v1` MUST llevar un JWT de Identidad válido en la cabecera `Authorization: Bearer`, salvo las rutas de salud, las métricas, el documento OpenAPI y los webhooks. El token se valida de forma local y debe incluir `sub` (id del usuario), `org_id` (id de su organización) y una fecha de expiración.
 
 #### Scenario: Token válido
 
@@ -28,6 +28,11 @@ Toda petición a `/api/v1` MUST llevar un JWT de Identidad válido en la cabecer
 #### Scenario: Token caducado
 
 - **WHEN** el token tiene la fecha de expiración superada
+- **THEN** la respuesta es 401
+
+#### Scenario: Token sin fecha de caducidad
+
+- **WHEN** el token tiene firma válida pero no incluye fecha de expiración
 - **THEN** la respuesta es 401
 
 #### Scenario: Token sin sub o sin org_id
