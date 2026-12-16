@@ -98,5 +98,5 @@ El identificador de correlación válido es una cadena de hasta 128 caracteres a
 
 ## Open Questions
 
-- Valor de `type` en `problem+json`: de momento `about:blank` salvo en errores de validación. Hay que acordar con el resto de equipos si se usan URIs propias por tipo de error. No afecta a los specs ni a las tareas.
+- Valor de `type` en `problem+json`: en B3 es siempre `about:blank`. Un catálogo común de tipos de error, acordado con el resto de equipos, se plantea en B9 (#41). No afecta a los specs ni a las tareas.
 - Si Identidad usa finalmente un secreto compartido o JWKS, se ajustará D2 sin cambiar el resto.
