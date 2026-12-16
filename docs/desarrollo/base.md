@@ -81,13 +81,7 @@ el motivo real solo se escribe en el log a nivel `debug`.
 Si el servicio está mal configurado (falta la clave o no es válida) no es un 401: es un
 500 que se registra en el log.
 
-Variables de entorno (ver `.env.example`):
-
-| Variable                  | Qué es                                                                    |
-| ------------------------- | ------------------------------------------------------------------------- |
-| `IDENTITY_JWT_PUBLIC_KEY` | Clave pública de Identidad en PEM (con los saltos de línea escritos `\n`) |
-| `IDENTITY_JWT_ALGORITHM`  | Algoritmo de firma admitido; `RS256` por defecto. Solo se acepta ese      |
-
+Las variables de entorno de la autenticación están en el apartado «Variables de entorno».
 El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
 provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
 
@@ -98,12 +92,15 @@ lo convierte a `application/problem+json` (RFC 9457) con el identificador de
 correlación.
 
 ```ts
-import { NotFoundError, ValidationError } from "@/lib/errors";
+import { MethodNotAllowedError, NotFoundError, ValidationError } from "@/lib/errors";
 
 throw new NotFoundError(); // 404
 throw new ValidationError([{ field: "name", message: "Required" }]); // 400
 throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
 ```
+
+También existen `UnauthenticatedError` (401, lo lanza la autenticación) y
+`ServiceUnavailableError` (503, lo lanza `health/ready`).
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
 sin detalles internos, y se registra en el log con su error completo. Los errores
@@ -236,3 +233,16 @@ el binario de `mongod`, que queda en caché.
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
+
+## Variables de entorno
+
+Copia `.env.example` a `.env.local` y rellena los valores. Ningún secreto va en el código.
+
+| Variable                  | Qué es                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------- |
+| `IDENTITY_JWT_PUBLIC_KEY` | Clave pública de Identidad en PEM (con los saltos de línea escritos como `\n`) |
+| `IDENTITY_JWT_ALGORITHM`  | Algoritmo de firma admitido; `RS256` por defecto. Solo se acepta ese         |
+| `MONGODB_URI`             | URL de conexión a MongoDB                                                    |
+| `MONGODB_DB`              | Nombre de la base de datos                                                   |
+| `MONGODB_TIMEOUT_MS`      | Espera máxima del driver; 2000 por defecto                                   |
+| `LOG_LEVEL`               | Nivel de logs; `info` por defecto                                            |

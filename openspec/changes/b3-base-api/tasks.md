@@ -37,7 +37,7 @@
 
 ## 9. Cierre
 
-- [ ] 9.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar que `docs/desarrollo/base.md` y `docs/README.md` reflejan lo construido. Se verifica con los cinco comandos sin errores.1
+- [x] 9.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar que `docs/desarrollo/base.md` y `docs/README.md` reflejan lo construido. Se verifica con los cinco comandos sin errores.1
 
 ## Workflow follow-up
 

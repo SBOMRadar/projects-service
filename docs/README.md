@@ -34,7 +34,7 @@ del resto de `docs/`, se actualizan con cada change. Un documento por capacidad 
 
 | Documento | Qué contiene | Cuándo consultarlo |
 | --- | --- | --- |
-| [base.md](desarrollo/base.md) | Base de la API: cómo crear una ruta con `withApi`, devolver errores y escribir logs. | Antes de crear o modificar cualquier endpoint. |
+| [base.md](desarrollo/base.md) | Base de la API: crear rutas con `routeHandlers`, autenticación con el JWT, errores `problem+json`, métricas, documentación OpenAPI, aislamiento por organización, MongoDB y salud, y logs. | Antes de crear o modificar cualquier endpoint. |
 
 ## Añadir un documento
 

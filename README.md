@@ -26,5 +26,6 @@ CI (GitHub Actions) ejecuta lint, formato, tipos, tests y build en cada push y P
 
 - `src/app/api/v1/` — route handlers de la API.
 - `src/domain/`, `src/services/`, `src/infrastructure/` — lógica de dominio, casos de uso y acceso a MongoDB/servicios externos.
-- `src/lib/` — utilidades transversales (p. ej. variables de entorno).
+- `src/lib/` — utilidades transversales (autenticación, errores, métricas, OpenAPI…).
+- `docs/desarrollo/base.md` — guía para crear rutas y trabajar con la base de la API.
 - `openspec/` — specs y changes (contexto del proyecto en `openspec/config.yaml`).
