@@ -1,0 +1,151 @@
+# Spec Delta
+
+## Purpose
+
+Reglas transversales de la API del microservicio de proyectos e ingesta: autenticación con el JWT de Identidad, aislamiento por organización, formato común de errores, identificador de correlación, versionado con documentación OpenAPI, y endpoints de salud y métricas. El resto de capacidades se construyen sobre ellas.
+
+## ADDED Requirements
+
+### Requirement: RNF-01 Autenticación con el JWT de Identidad
+
+Toda petición a `/api/v1` MUST llevar un JWT de Identidad válido en la cabecera `Authorization: Bearer`, salvo las rutas de salud, las métricas, el documento OpenAPI y los webhooks. El token se valida de forma local y debe incluir `sub` (id del usuario) y `org_id` (id de su organización).
+
+#### Scenario: Token válido
+
+- **WHEN** llega una petición con un token con firma válida, no caducado y con `sub` y `org_id`
+- **THEN** la petición continúa y el usuario y su organización quedan disponibles para el resto del tratamiento
+
+#### Scenario: Sin token
+
+- **WHEN** llega una petición a una ruta protegida sin cabecera `Authorization`
+- **THEN** la respuesta es 401
+
+#### Scenario: Token mal formado o con firma inválida
+
+- **WHEN** el token está mal formado, tiene una firma que no se puede verificar o usa un algoritmo no permitido (incluido `none`)
+- **THEN** la respuesta es 401
+
+#### Scenario: Token caducado
+
+- **WHEN** el token tiene la fecha de expiración superada
+- **THEN** la respuesta es 401
+
+#### Scenario: Token sin sub o sin org_id
+
+- **WHEN** el token tiene firma válida pero le falta `sub` o `org_id`
+- **THEN** la respuesta es 401
+
+#### Scenario: Rutas exentas de autenticación
+
+- **WHEN** llega, sin token, una petición a salud, métricas, documento OpenAPI o un webhook
+- **THEN** no se rechaza por falta de autenticación
+
+### Requirement: RNF-02 Aislamiento entre organizaciones
+
+Un usuario MUST acceder solo a los datos de la organización indicada en su token. Pedir un recurso de otra organización SHALL devolver 404, igual que si no existiera. La organización se obtiene siempre del token, nunca de la petición.
+
+#### Scenario: Recurso de la propia organización
+
+- **WHEN** un usuario pide un recurso que pertenece a su organización
+- **THEN** la respuesta es 200 con el recurso
+
+#### Scenario: Recurso de otra organización
+
+- **WHEN** un usuario pide un recurso que existe pero pertenece a otra organización
+- **THEN** la respuesta es 404, indistinguible de la de un recurso inexistente
+
+#### Scenario: Listado acotado a la organización
+
+- **WHEN** un usuario lista recursos y existen también recursos de otras organizaciones
+- **THEN** la respuesta contiene únicamente los de su organización
+
+#### Scenario: Organización indicada en la petición
+
+- **WHEN** la petición incluye un identificador de organización distinto al del token, en la ruta, la query o el cuerpo
+- **THEN** se ignora y se aplica la organización del token
+
+### Requirement: RNF-14 Identificador de correlación
+
+Cada petición SHALL tener un identificador de correlación en la cabecera `X-Correlation-Id`. Si la petición lo trae y es válido se conserva; si falta o no es válido se genera uno. La respuesta siempre lo devuelve en la misma cabecera.
+
+#### Scenario: Identificador recibido
+
+- **WHEN** llega una petición con `X-Correlation-Id` válido
+- **THEN** la respuesta devuelve ese mismo valor en `X-Correlation-Id`
+
+#### Scenario: Identificador ausente
+
+- **WHEN** llega una petición sin `X-Correlation-Id`
+- **THEN** se genera uno nuevo y la respuesta lo devuelve en `X-Correlation-Id`
+
+#### Scenario: Identificador no válido
+
+- **WHEN** el valor recibido es demasiado largo o contiene caracteres no permitidos
+- **THEN** se descarta, se genera uno nuevo y la respuesta devuelve el generado
+
+#### Scenario: Identificador en los errores
+
+- **WHEN** una petición termina en error
+- **THEN** el cuerpo del error incluye el identificador de correlación de esa petición
+
+### Requirement: RNF-15 Salud y métricas
+
+La API SHALL exponer sin autenticación `/api/v1/health/live`, que indica que el proceso responde, y `/api/v1/health/ready`, que indica si puede atender peticiones y comprueba MongoDB. También SHALL exponer `/api/v1/metrics` en formato Prometheus.
+
+#### Scenario: Servicio vivo
+
+- **WHEN** se consulta `/api/v1/health/live` y el proceso está en marcha
+- **THEN** la respuesta es 200, aunque MongoDB no esté disponible
+
+#### Scenario: Servicio listo
+
+- **WHEN** se consulta `/api/v1/health/ready` y MongoDB responde
+- **THEN** la respuesta es 200
+
+#### Scenario: Base de datos no disponible
+
+- **WHEN** se consulta `/api/v1/health/ready` y MongoDB no responde
+- **THEN** la respuesta es 503
+
+#### Scenario: Métricas de peticiones
+
+- **WHEN** Prometheus consulta `/api/v1/metrics`
+- **THEN** la respuesta está en formato Prometheus e incluye el número de peticiones por ruta, método y estado, y su duración
+
+### Requirement: RNF-17 API versionada y documentada con OpenAPI
+
+Todos los endpoints de negocio MUST colgar de `/api/v1`. La API SHALL servir sin autenticación su documento OpenAPI en `/api/v1/openapi.json`, que describe los endpoints, la seguridad con JWT y los errores.
+
+#### Scenario: Documento OpenAPI disponible
+
+- **WHEN** se consulta `/api/v1/openapi.json` sin token
+- **THEN** la respuesta es 200 con un documento OpenAPI válido que declara la seguridad con JWT y el formato de error
+
+#### Scenario: Ruta desconocida
+
+- **WHEN** se pide una ruta que no existe bajo `/api/v1`
+- **THEN** la respuesta es 404 con el formato de error común
+
+### Requirement: RNF-19 Errores en formato RFC 9457
+
+Toda respuesta de error SHALL usar `application/problem+json` según RFC 9457, con `type`, `title`, `status`, `detail` e `instance`, y el identificador de correlación. Los errores no controlados no MUST revelar detalles internos.
+
+#### Scenario: Error de validación
+
+- **WHEN** una petición tiene datos inválidos
+- **THEN** la respuesta es 400 con formato problem+json e indica qué campos fallan
+
+#### Scenario: Error no controlado
+
+- **WHEN** ocurre un fallo inesperado al tratar la petición
+- **THEN** la respuesta es 500 con formato problem+json, sin trazas ni mensajes internos
+
+#### Scenario: Método no permitido
+
+- **WHEN** se usa un método HTTP no admitido en una ruta existente
+- **THEN** la respuesta es 405 con formato problem+json
+
+#### Scenario: Errores de autenticación y de recurso
+
+- **WHEN** la respuesta es un 401 o un 404 de los demás requisitos
+- **THEN** su cuerpo usa también el formato problem+json
