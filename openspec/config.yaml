@@ -35,6 +35,13 @@ context: |
   Consúltala al proponer un change (alcance, RF y RNF) y al tomar decisiones de
   arquitectura. Si contradice a este config o a la spec viva, pregunta antes de seguir.
 
+  Diagramas: la documentación técnica de cada capacidad (docs/desarrollo/<capacidad>.md)
+  usa diagramas Mermaid escritos como texto en el propio documento, junto a la sección
+  que ilustran. No son obligatorios: se añaden o actualizan solo cuando el change
+  desarrolla algo complejo o modifica algo que ya aparece en un diagrama existente.
+  El tipo de diagrama (flujo, secuencia, componentes, clases, estados...) se decide
+  con el equipo según el caso. Sin imágenes: solo bloques ```mermaid.
+
   Trazabilidad: cada change parte de un issue de GitHub. Léelo con `gh issue view <n>`
   y usa como nombre del change el indicado en el issue ("Rama / change").
 
@@ -94,6 +101,8 @@ operations:
       - Ejecuta lint y tests antes de marcar una tarea como hecha.
       - Después de cada tarea, explica qué has hecho y por qué (decisiones y
         alternativas descartadas) antes de pasar a la siguiente.
+      - Si la tarea toca algo complejo o que aparece en un diagrama de
+        docs/desarrollo/, propón actualizar o añadir el diagrama y pregunta antes.
   archive:
     guidance:
       - Comprueba que todas las tareas están marcadas y los tests pasan antes de archivar.

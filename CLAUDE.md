@@ -29,6 +29,9 @@ docs/README.md, con qué contiene cada documento y cuándo consultarlo):
 Consúltala antes de decidir alcance, requisitos o arquitectura. Si algo
 contradice a openspec/config.yaml o a la spec viva, pregunta antes de seguir.
 
+Los diagramas técnicos son bloques Mermaid dentro de docs/desarrollo/<capacidad>.md;
+la regla de cuándo crearlos o actualizarlos está en openspec/config.yaml.
+
 ## Comandos
 
 - Arrancar en local: `npm run dev`

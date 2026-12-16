@@ -4,6 +4,27 @@ Guía para desarrollar sobre la base de la API (capacidad `base`). El comportami
 exigido está en la spec ([`openspec/specs/base/spec.md`](../../openspec/specs/base/spec.md));
 aquí solo se explica cómo usar lo que ya está construido.
 
+## Visión general
+
+```mermaid
+flowchart LR
+  Client([Cliente / API Gateway]) --> Routes
+  subgraph App["Servicio (Next.js)"]
+    Routes["Rutas /api/v1<br/>(routeHandlers)"] --> WithApi[withApi]
+    WithApi --> Corr[correlation]
+    WithApi --> Auth["auth + jwt"]
+    WithApi --> Log["logger (pino)"]
+    WithApi --> Metrics["metrics (prom-client)"]
+    WithApi --> Problem["errors + problem"]
+    Routes --> Repo[ScopedRepository]
+    Routes --> Ready[readiness]
+    Routes --> OpenAPI["openapi (Zod)"]
+  end
+  Identity[Identidad] -. "clave pública (env)" .-> Auth
+  Repo --> Mongo[(MongoDB)]
+  Ready --> Mongo
+```
+
 ## Crear una ruta
 
 Las rutas de `src/app/api` declaran sus handlers con `routeHandlers`, que envuelve cada
@@ -59,6 +80,35 @@ sobre ella.
 
 `withApi` se encarga además de devolver `X-Correlation-Id` en la respuesta.
 
+Así recorre una petición `withApi`:
+
+```mermaid
+sequenceDiagram
+  participant C as Cliente
+  participant W as withApi
+  participant A as authenticate
+  participant H as Handler
+  participant P as toProblemResponse
+  C->>W: petición
+  W->>W: correlationId, logger, params
+  alt ruta pública
+    W->>H: handler(request, ctx)
+  else ruta protegida
+    W->>A: authenticate(request)
+    A-->>W: user (userId, orgId, roles)
+    W->>H: handler(request, ctx con user)
+  end
+  alt error
+    H-->>W: lanza un error
+    W->>P: toProblemResponse(error)
+    P-->>W: problem+json
+  else correcto
+    H-->>W: Response
+  end
+  W->>W: métricas (salvo metrics: false)
+  W-->>C: respuesta + X-Correlation-Id
+```
+
 ## Autenticación
 
 Toda ruta exige un JWT de Identidad (`Authorization: Bearer <token>`) salvo que se
@@ -81,6 +131,17 @@ el motivo real solo se escribe en el log a nivel `debug`.
 Si el servicio está mal configurado (falta la clave o no es válida) no es un 401: es un
 500 que se registra en el log.
 
+```mermaid
+flowchart TD
+  R[Petición a ruta protegida] --> H{"¿Authorization: Bearer?"}
+  H -- no --> E401["401 (WWW-Authenticate: Bearer)"]
+  H -- sí --> V{"¿verifyAccessToken válido?"}
+  V -- no --> E401
+  V -- "sí, pero clave mal configurada" --> E500["500 (se registra en el log)"]
+  V -- sí --> U["ctx.user = userId, orgId, roles"]
+  E401 -. "motivo real solo en log debug" .-> L[(log)]
+```
+
 Las variables de entorno de la autenticación están en el apartado «Variables de entorno».
 El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
 provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
@@ -101,6 +162,19 @@ throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanz
 
 También existen `UnauthenticatedError` (401, lo lanza la autenticación) y
 `ServiceUnavailableError` (503, lo lanza `health/ready`).
+
+```mermaid
+flowchart LR
+  T{{Error lanzado}} --> Q{"¿AppError?"}
+  Q -- no --> E500["500 genérico<br/>+ log.error con el error completo"]
+  Q -- sí --> S[Subclase]
+  S --> V["ValidationError → 400 (+ errors)"]
+  S --> U["UnauthenticatedError → 401 (+ WWW-Authenticate)"]
+  S --> N["NotFoundError → 404"]
+  S --> M["MethodNotAllowedError → 405 (+ Allow)"]
+  S --> SU["ServiceUnavailableError → 503"]
+  V & U & N & M & SU & E500 --> PR["application/problem+json<br/>con correlationId"]
+```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
 sin detalles internos, y se registra en el log con su error completo. Los errores
@@ -202,6 +276,44 @@ Reglas:
   presenta la respuesta lo decide cada endpoint.
 - `insert` y `update` ignoran un `orgId` o `_id` recibidos en los datos: no se puede
   cambiar la organización de un recurso.
+
+Qué ocurre al pedir un recurso, y cómo se relacionan el repositorio y los documentos:
+
+```mermaid
+sequenceDiagram
+  participant H as Handler
+  participant R as ScopedRepository
+  participant DB as MongoDB
+  H->>R: new ScopedRepository(colección, ctx.user.orgId)
+  H->>R: findById(id)
+  R->>DB: findOne({ $and: [{ _id: id }, { orgId }] })
+  alt es de otra organización o no existe
+    DB-->>R: null
+    R-->>H: null
+    H->>H: throw NotFoundError (404)
+  else es de mi organización
+    DB-->>R: documento
+    R-->>H: documento
+  end
+```
+
+```mermaid
+classDiagram
+  class OrgOwned {
+    +string _id
+    +string orgId
+  }
+  class ScopedRepository~T~ {
+    -Collection collection
+    -string orgId
+    +findById(id) T|null
+    +list(page, filter) Page~T~
+    +insert(data) T
+    +update(id, changes) T|null
+    +delete(id) boolean
+  }
+  ScopedRepository ..> OrgOwned : T extiende
+```
 
 `tests/helpers/example-resource.ts` y `tests/isolation/` son la plantilla: un recurso de
 ejemplo con rutas que usan el JWT real y MongoDB en memoria. Al crear una entidad real,
