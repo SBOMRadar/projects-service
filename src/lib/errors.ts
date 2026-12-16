@@ -48,3 +48,9 @@ export class MethodNotAllowedError extends AppError {
     });
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(detail = "The service is temporarily unavailable.") {
+    super(503, "Service Unavailable", detail);
+  }
+}

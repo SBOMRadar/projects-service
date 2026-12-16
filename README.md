@@ -9,7 +9,7 @@ Requisitos: Node.js 20 o superior.
 ```bash
 npm install
 cp .env.example .env.local   # rellena los valores
-npm run dev                  # http://localhost:3000/api/v1/health
+npm run dev                  # http://localhost:3000/api/v1/health/live
 ```
 
 | Script                 | Descripción                     |

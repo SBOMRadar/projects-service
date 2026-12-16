@@ -65,7 +65,7 @@ Alternativa descartada: **OpenTelemetry**. Es más potente (trazas y logs), pero
 
 ### D5. Acceso a MongoDB con el driver oficial
 
-Se usa el driver `mongodb`, con una conexión única reutilizada y creada de forma perezosa (patrón singleton, guardada para sobrevivir a las recargas en desarrollo). La URL viene de `MONGODB_URI`. `/api/v1/health/ready` hace un `ping` con un timeout corto y devuelve 503 si falla; `/api/v1/health/live` no toca la base de datos.
+Se usa el driver `mongodb`, con una conexión única reutilizada y creada de forma perezosa (patrón singleton, guardada para sobrevivir a las recargas en desarrollo). La URL y la base de datos vienen de `MONGODB_URI` y `MONGODB_DB`, y el tiempo máximo de espera del driver de `MONGODB_TIMEOUT_MS` (2000 ms por defecto), para que una base de datos caída falle pronto y no a los 30 s del driver. `/api/v1/health/ready` ejecuta una lista de comprobaciones de dependencias críticas (hoy solo el `ping` a MongoDB; añadir otra es añadir una entrada) y, si alguna falla, responde 503 `problem+json` que nombra la dependencia caída; el error real solo va al log. `/api/v1/health/live` no toca ninguna dependencia.
 
 Alternativa descartada: **Mongoose**. Aporta esquemas y validación integrados, pero añade una capa de abstracción y hace menos explícito el filtro por organización. La validación la cubre Zod.
 

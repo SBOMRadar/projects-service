@@ -130,6 +130,27 @@ Node (CPU, memoria, bucle de eventos).
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
 
+## MongoDB y salud
+
+Para acceder a la base de datos usa `getDb()` de `@/infrastructure/mongo`: abre la
+conexión la primera vez y la reutiliza (vive en `globalThis`). Las variables son
+`MONGODB_URI`, `MONGODB_DB` y `MONGODB_TIMEOUT_MS` (milisegundos que el driver espera a
+que MongoDB responda; 2000 por defecto, para fallar pronto si cae).
+
+- `GET /api/v1/health/live`: el proceso responde. No toca ninguna dependencia, así que
+  un fallo externo no provoca reinicios inútiles.
+- `GET /api/v1/health/ready`: el servicio puede atender peticiones. Ejecuta las
+  comprobaciones de `src/infrastructure/readiness.ts` (hoy, un `ping` a MongoDB) y
+  responde 503 `problem+json` si alguna falla, nombrando la dependencia. El error real
+  solo se escribe en el log.
+
+Para vigilar otra dependencia crítica, añade una entrada a `readinessChecks`. No añadas
+dependencias opcionales (un servicio externo con circuit breaker): si cayera, el servicio
+dejaría de recibir tráfico sin necesidad.
+
+Los tests con base de datos usan `mongodb-memory-server`. La primera ejecución descarga
+el binario de `mongod`, que queda en caché.
+
 ## Logs
 
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la

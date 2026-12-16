@@ -25,7 +25,7 @@
 
 ## 6. MongoDB y salud
 
-- [ ] 6.1 Crear la conexión única a MongoDB desde `MONGODB_URI` e implementar `/api/v1/health/live` y `/api/v1/health/ready` (503 si MongoDB no responde), sustituyendo al `health` actual (RNF-15). Se verifica con tests con `mongodb-memory-server`: `live` en 200 siempre, `ready` en 200 con la base de datos disponible y en 503 con ella parada.
+- [x] 6.1 Crear la conexión única a MongoDB desde `MONGODB_URI` e implementar `/api/v1/health/live` y `/api/v1/health/ready` (503 si MongoDB no responde), sustituyendo al `health` actual (RNF-15), con una lista ampliable de comprobaciones de dependencias y el tiempo de espera en `MONGODB_TIMEOUT_MS`. Se verifica con tests con `mongodb-memory-server`: `live` en 200 siempre, `ready` en 200 con la base de datos disponible y en 503 con ella parada.
 
 ## 7. Aislamiento por organización
 
@@ -37,7 +37,7 @@
 
 ## 9. Cierre
 
-- [ ] 9.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar que `docs/desarrollo/base.md` y `docs/README.md` reflejan lo construido. Se verifica con los cinco comandos sin errores.
+- [ ] 9.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar que `docs/desarrollo/base.md` y `docs/README.md` reflejan lo construido. Se verifica con los cinco comandos sin errores.1
 
 ## Workflow follow-up
 
