@@ -112,6 +112,24 @@ previsibles deben tener su propio error de aplicación para no acabar en un 500.
 Las respuestas de error usan `type: "about:blank"`; un catálogo común de tipos entre
 microservicios se plantea en la issue B9.
 
+## Métricas
+
+`withApi` mide cada petición con `prom-client`: un contador `http_requests_total` y un
+histograma `http_request_duration_seconds`, con las etiquetas `route`, `method` y
+`status`. Prometheus las lee en `/api/v1/metrics`, junto con las métricas por defecto de
+Node (CPU, memoria, bucle de eventos).
+
+- **`route` es el patrón, no la URL:** `/api/v1/projects/{id}`, deducido de los parámetros
+  de la ruta. No hace falta declarar nada en una ruta nueva. Si una ruta recibe parámetros
+  de varios segmentos (`[...path]`), declara su etiqueta con la opción `route`; el
+  comodín de rutas desconocidas usa `unmatched`. Sin esto, cada URL distinta crearía una
+  serie nueva en Prometheus.
+- **Las rutas de operación no se miden:** `/metrics` y la salud usan
+  `{ public: true, metrics: false }` para que las cifras reflejen solo el uso real.
+- El registro vive en `globalThis` (`src/lib/metrics.ts`): no lo crees en otro sitio.
+- `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
+  exterior.
+
 ## Logs
 
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la

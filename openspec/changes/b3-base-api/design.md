@@ -59,7 +59,7 @@ Alternativas descartadas:
 
 ### D4. Métricas con `prom-client`
 
-`withApi` registra un contador de peticiones (ruta, método y estado) y un histograma de duración. Se usa la ruta como patrón (`/api/v1/projects/{id}`), no la URL concreta, para no generar series ilimitadas. `/api/v1/metrics` publica el registro en formato Prometheus.
+`withApi` registra un contador de peticiones (ruta, método y estado) y un histograma de duración. La ruta se etiqueta con su patrón (`/api/v1/projects/{id}`), no con la URL concreta, para no generar series ilimitadas: `withApi` lo deduce sustituyendo en la URL cada valor de los parámetros que entrega Next.js (comparando los valores decodificados). La ruta comodín de rutas desconocidas fija la etiqueta `unmatched`, porque cualquier URL inventada crearía una serie nueva. Las consultas a `/metrics` y a las rutas de salud no se miden (opción `metrics: false`), para que los totales reflejen solo el uso real. Además se activan las métricas por defecto de Node (CPU, memoria, bucle de eventos). El registro se guarda en `globalThis`, porque Next.js puede cargar un mismo módulo más de una vez y cada copia tendría su propio registro. `/api/v1/metrics` publica el registro en formato Prometheus.
 
 Alternativa descartada: **OpenTelemetry**. Es más potente (trazas y logs), pero mucho más pesada. RNF-15 solo pide métricas para Prometheus.
 

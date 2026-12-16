@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError, UnauthenticatedError } from "./errors";
+import { metrics } from "./metrics";
 import { isWithApi, withApi } from "./with-api";
 
 const fakeLog = vi.hoisted(() => ({
@@ -168,5 +169,68 @@ describe("withApi (ruta protegida)", () => {
 
     expect(res.status).toBe(500);
     expect(fakeLog.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+async function requestSeries() {
+  return (await metrics.requests.get()).values;
+}
+
+describe("withApi (métricas)", () => {
+  beforeEach(() => {
+    metrics.requests.reset();
+    metrics.duration.reset();
+  });
+
+  it("cuenta la petición con la ruta como patrón, el método y el estado", async () => {
+    const GET = withApi(() => Response.json({}), publicRoute);
+    const params = (id: string) => ({ params: Promise.resolve({ id }) });
+
+    await GET(new Request("http://localhost/api/v1/projects/42"), params("42"));
+    await GET(new Request("http://localhost/api/v1/projects/43"), params("43"));
+
+    expect(await requestSeries()).toEqual([
+      {
+        labels: { route: "/api/v1/projects/{id}", method: "GET", status: "200" },
+        value: 2,
+      },
+    ]);
+  });
+
+  it("registra la duración de la petición", async () => {
+    const GET = withApi(() => Response.json({}), publicRoute);
+    await GET(new Request(url));
+
+    const { values } = await metrics.duration.get();
+    const count = values.find((v) => v.metricName === "http_request_duration_seconds_count");
+    expect(count?.value).toBe(1);
+    expect(count?.labels).toMatchObject({ method: "GET", status: "200" });
+  });
+
+  it("cuenta también las respuestas de error con su estado", async () => {
+    const unauthenticated = withApi(() => Response.json({}));
+    const failing = withApi(async () => {
+      throw new Error("boom");
+    }, publicRoute);
+
+    await unauthenticated(new Request(url));
+    await failing(new Request(url));
+
+    const statuses = (await requestSeries()).map((s) => s.labels.status).sort();
+    expect(statuses).toEqual(["401", "500"]);
+  });
+
+  it("usa la etiqueta de ruta indicada en las opciones", async () => {
+    const GET = withApi(() => Response.json({}), { public: true, route: "unmatched" });
+    await GET(new Request("http://localhost/api/v1/cualquier/cosa"));
+
+    expect((await requestSeries())[0].labels.route).toBe("unmatched");
+  });
+
+  it("no mide la ruta si se indica metrics: false", async () => {
+    const GET = withApi(() => Response.json({}), { public: true, metrics: false });
+    await GET(new Request(url));
+
+    expect(await requestSeries()).toEqual([]);
   });
 });

@@ -4,5 +4,6 @@ export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
   {
     GET: () => Response.json({ status: "ok" }),
   },
-  { public: true },
+  // Las consultas del orquestador no cuentan como uso real del servicio.
+  { public: true, metrics: false },
 );

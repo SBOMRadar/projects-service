@@ -117,6 +117,21 @@ La API SHALL exponer sin autenticación `/api/v1/health/live`, que indica que el
 - **WHEN** Prometheus consulta `/api/v1/metrics`
 - **THEN** la respuesta está en formato Prometheus e incluye el número de peticiones por ruta, método y estado, y su duración
 
+#### Scenario: La ruta se mide por su patrón
+
+- **WHEN** se hacen peticiones a una ruta con parámetros, como `/api/v1/projects/42` y `/api/v1/projects/43`
+- **THEN** se cuentan en una única serie con la ruta `/api/v1/projects/{id}`
+
+#### Scenario: Las rutas desconocidas se agrupan
+
+- **WHEN** llegan peticiones a muchas rutas distintas que no existen
+- **THEN** se cuentan todas en una única serie con la ruta `unmatched`
+
+#### Scenario: Las consultas de operación no se miden
+
+- **WHEN** Prometheus consulta `/api/v1/metrics` o el orquestador consulta las rutas de salud
+- **THEN** esas peticiones no aparecen en las métricas de peticiones, que reflejan solo el uso real del servicio
+
 ### Requirement: RNF-17 API versionada y documentada con OpenAPI
 
 Todos los endpoints de negocio MUST colgar de `/api/v1`. La API SHALL servir sin autenticación su documento OpenAPI en `/api/v1/openapi.json`, que describe los endpoints, la seguridad con JWT y los errores.

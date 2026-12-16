@@ -1,4 +1,5 @@
 import { NotFoundError } from "@/lib/errors";
+import { UNMATCHED_ROUTE } from "@/lib/metrics";
 import { withApi } from "@/lib/with-api";
 
 /**
@@ -10,7 +11,8 @@ const notFound = withApi(
   () => {
     throw new NotFoundError("The requested route does not exist.");
   },
-  { public: true },
+  // Cualquier URL inventada llega aquí: una sola etiqueta evita una serie por URL.
+  { public: true, route: UNMATCHED_ROUTE },
 );
 
 export const GET = notFound;

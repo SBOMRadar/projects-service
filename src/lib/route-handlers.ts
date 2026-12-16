@@ -64,6 +64,8 @@ export function routeHandlers(
     DELETE: wrap("DELETE"),
     OPTIONS: withApi(() => new Response(null, { status: 204, headers: { Allow: allow } }), {
       public: true,
+      route: options?.route,
+      metrics: options?.metrics,
     }),
   };
 }

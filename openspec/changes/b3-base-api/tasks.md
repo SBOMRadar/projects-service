@@ -21,7 +21,7 @@
 
 ## 5. Métricas
 
-- [ ] 5.1 Registrar en `withApi` un contador de peticiones (ruta como patrón, método y estado) y un histograma de duración con `prom-client`, y exponer `/api/v1/metrics` en formato Prometheus (RNF-15). Se verifica con un test de que, tras varias peticiones, la salida incluye las series esperadas.
+- [x] 5.1 Registrar en `withApi` un contador de peticiones (ruta como patrón, método y estado) y un histograma de duración con `prom-client`, y exponer `/api/v1/metrics` en formato Prometheus (RNF-15). Excluir de la medición `/metrics` y la salud, y etiquetar las rutas desconocidas como `unmatched`. Se verifica con tests de que, tras varias peticiones, la salida incluye las series esperadas con la ruta como patrón, de que las rutas desconocidas forman una sola serie y de que `/metrics` y la salud no se cuentan.
 
 ## 6. MongoDB y salud
 

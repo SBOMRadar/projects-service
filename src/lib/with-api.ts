@@ -3,6 +3,7 @@ import { CORRELATION_HEADER, resolveCorrelationId } from "./correlation";
 import { AppError, UnauthenticatedError } from "./errors";
 import type { AuthUser } from "./jwt";
 import { logger, type Logger } from "./logger";
+import { metrics, routeLabel } from "./metrics";
 import { toProblemResponse } from "./problem";
 
 /** Segundo argumento que Next.js pasa a las rutas dinámicas (p. ej. `[id]`). */
@@ -31,6 +32,10 @@ export type ApiHandler = (request: Request, ctx: ApiContext) => Response | Promi
 export interface WithApiOptions {
   /** La ruta no exige JWT (salud, métricas, OpenAPI, webhooks…). */
   public: true;
+  /** Etiqueta de la ruta en las métricas. Por defecto se deduce de la URL y los parámetros. */
+  route?: string;
+  /** `false` para no medir la ruta (métricas y salud: no son uso real del servicio). */
+  metrics?: boolean;
 }
 
 export type WrappedHandler = (request: Request, routeContext?: RouteContext) => Promise<Response>;
@@ -57,10 +62,12 @@ export function withApi(
     const correlationId = resolveCorrelationId(request.headers);
     const { pathname } = new URL(request.url);
     let log = logger.child({ correlationId });
+    const startedAt = performance.now();
 
+    let params: Record<string, string | string[]> = {};
     let response: Response;
     try {
-      const params = routeContext ? await routeContext.params : {};
+      params = routeContext ? await routeContext.params : {};
       if (options?.public) {
         response = await (handler as PublicApiHandler)(request, { correlationId, params, log });
       } else {
@@ -76,6 +83,16 @@ export function withApi(
         log.error({ err: error, method: request.method, path: pathname }, "Unhandled error");
       }
       response = toProblemResponse(error, { correlationId, instance: pathname });
+    }
+
+    if (options?.metrics !== false) {
+      const labels = {
+        route: options?.route ?? routeLabel(pathname, params),
+        method: request.method,
+        status: String(response.status),
+      };
+      metrics.requests.inc(labels);
+      metrics.duration.observe(labels, (performance.now() - startedAt) / 1000);
     }
 
     // Se copia la respuesta para no depender de que sus cabeceras sean mutables.
