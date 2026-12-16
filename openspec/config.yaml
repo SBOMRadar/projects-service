@@ -42,11 +42,13 @@ context: |
     `gh project item-edit --project-id PVT_kwDOFc0-oc4Bv_q8 --id <ITEM_ID>
     --field-id PVTSSF_lADOFc0-oc4Bv_q8zht9u3k --single-select-option-id <OPTION_ID>`.
   - Reglas:
+    · Al empezar la propuesta de un change, asigna el issue a quien lanza el
+      comando con `gh issue edit <n> --add-assignee @me`.
     · Al crear la propuesta de un change, mueve su issue a Proposal.
     · Al archivar el change y abrir el PR (con "Closes #N"), mueve su issue a In Review.
     · Nunca muevas un issue a In Progress ni a Done: In Progress lo mueve una persona
       tras revisar la propuesta, y Done es automático al hacer merge.
-    · Si mover la tarjeta falla, avisa y sigue; no bloquees el change.
+    · Si asignar el issue o mover la tarjeta falla, avisa y sigue; no bloquees el change.
 
   Modo aprendizaje (proyecto académico): las dos personas del equipo queremos
   aprender tomando nosotros las decisiones. Reglas para el agente:
