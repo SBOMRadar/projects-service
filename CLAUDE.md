@@ -12,8 +12,10 @@ está en openspec/config.yaml: léelo antes de trabajar.
 - Nunca hagas commit ni push directamente a main: todo entra por PR, y la
   descripción del PR incluye "Closes #N".
 - Un commit por tarea, con un mensaje que diga qué tarea cierra.
-- En los commits no añadas la línea `Co-Authored-By` ni ninguna otra atribución
-  a la IA: el único autor es la persona del equipo (David o Fernando).
+- No dejes ninguna referencia a la IA en commits, descripciones de PR ni
+  comentarios: sin `Co-Authored-By`, sin «Generated with Claude Code» ni
+  atribuciones similares. El único autor es la persona del equipo (David o
+  Fernando).
 
 ## Documentación de referencia
 
