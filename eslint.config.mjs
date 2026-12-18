@@ -14,5 +14,6 @@ export default defineConfig([
     "coverage/**",
     "next-env.d.ts",
     ".github/modernize/**",
+    ".hourlog/**",
   ]),
 ]);
