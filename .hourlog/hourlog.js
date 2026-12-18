@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// hourlog-cli-version:0.3.0
+// hourlog-cli-version:0.4.0
 "use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -52,6 +52,8 @@ The minutes, date and times come from the timer: do not provide them. If the com
 \`\`\`
 node .hourlog/hourlog.js add --title "..." --description "..." --minutes N --category "<category>" [--reference "..."]
 \`\`\`
+
+Entries are marked as done with an AI agent by default. If the person asks you to log work they did themselves, without an agent (for example something from two days ago, which you also place with \`--date YYYY-MM-DD\`), add \`--manual\` to \`add\` (or \`stop\`) so it is marked as manual. Use \`--manual\` only if the person said so; never guess it.
 
 To check or start the timer:
 
@@ -646,7 +648,7 @@ function elapsedFields(start, now = Date.now()) {
 }
 
 // src/cli/cli.ts
-var VERSION = false ? "development" : "0.3.0";
+var VERSION = false ? "development" : "0.4.0";
 var HELP = `Hourlog ${VERSION} - time tracking
 
 Usage:
@@ -706,16 +708,20 @@ Options of add:
   --start HH:MM --end HH:MM   (if you do not give --minutes, it is computed from these)
   --reference "..."   issue, ticket, URL...
   --category "..."    default: the first category (code)
+  --manual            the work was done by the person without an AI agent (for example, when they
+                      ask you to log something they did by hand); the entry gets with_agent=no.
+                      Use it only if the person said so; otherwise the entry is marked as agent.
 
 Options of stop (closes the timer the person started in VS Code):
   The minutes, date and start and end times come from the timer; do not provide them.
-  Accepts --reference and --category. Fails if no timer is running.
+  Accepts --reference, --category and --manual. Fails if no timer is running.
 
 General options:
   --file PATH   CSV to use (default: the one in .hourlog.local.json or .hourlog.json)
   --person NAME   (default: the one in .hourlog.local.json; if missing, git user.name)
 
-The entries created by this command always have with_agent=yes and status=proposed:
+The entries created by this command have with_agent=yes (with_agent=no if you pass --manual) and
+status=proposed:
 the person must confirm them from the extension. Do not edit the CSV by hand.`;
 var pad3 = (n) => String(n).padStart(2, "0");
 var today = () => {
@@ -756,6 +762,7 @@ function parseCommandLine() {
         file: { type: "string" },
         person: { type: "string" },
         confirm: { type: "boolean" },
+        manual: { type: "boolean" },
         version: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" }
       }
@@ -1027,7 +1034,7 @@ ${errors.join("\n")}`);
       description: values.description ?? "",
       reference: values.reference ?? "",
       category: values.category ?? config.categories[0],
-      with_agent: "yes",
+      with_agent: values.manual ? "no" : "yes",
       status: "proposed"
     };
     try {
@@ -1060,7 +1067,7 @@ The timer is still running: fix the data and repeat the command.`);
       description: values.description ?? "",
       reference: values.reference ?? "",
       category: values.category ?? config.categories[0],
-      with_agent: "yes",
+      with_agent: values.manual ? "no" : "yes",
       status: "proposed"
     };
     try {
