@@ -25,6 +25,8 @@ docs/README.md, con qué contiene cada documento y cuándo consultarlo):
 - docs/proyecto/: análisis funcional del microservicio (fuente de los RF y RNF),
   propuesta de SBOM Radar y enunciado de la asignatura.
 - docs/teoria/: diapositivas de la asignatura.
+- docs/metodologia/: acuerdos del equipo sobre el proceso (registro de horas con
+  Hourlog: categorías, formato de las referencias y archivos que se suben).
 
 Consúltala antes de decidir alcance, requisitos o arquitectura. Si algo
 contradice a openspec/config.yaml o a la spec viva, pregunta antes de seguir.
