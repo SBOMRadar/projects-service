@@ -86,7 +86,7 @@ node .hourlog/hourlog.js start [--ago N]
 
 - `status` only reports. Run `start` only if the person asks you to; `--ago N` starts it N minutes ago. If one is already running, it fails: do not restart it or write `.hourlog/timer.json` by hand.
 - Never discard a timer on your own initiative. `node .hourlog/hourlog.js cancel --confirm` throws the running timer away without recording anything, and that time is lost: use it only if the person expressly asks you to. Without `--confirm` it refuses and tells you how much time would be lost.
-- Valid categories: code, documentation, meeting, review, presentation, other.
+- Valid categories: desarrollo, documentacion, reunion, revision, presentacion, openspec, aprendizaje, infraestructura, otros.
 
 To read the hours (they only read, they change nothing):
 

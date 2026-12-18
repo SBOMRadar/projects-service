@@ -1,10 +1,13 @@
 {
   "categories": [
-    "code",
-    "documentation",
-    "meeting",
-    "review",
-    "presentation",
-    "other"
+    "desarrollo",
+    "documentacion",
+    "reunion",
+    "revision",
+    "presentacion",
+    "openspec",
+    "aprendizaje",
+    "infraestructura",
+    "otros"
   ]
 }
