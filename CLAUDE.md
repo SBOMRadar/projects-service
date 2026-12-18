@@ -25,6 +25,8 @@ docs/README.md, con qué contiene cada documento y cuándo consultarlo):
 - docs/proyecto/: análisis funcional del microservicio (fuente de los RF y RNF),
   propuesta de SBOM Radar y enunciado de la asignatura.
 - docs/teoria/: diapositivas de la asignatura.
+- docs/metodologia/: acuerdos del equipo sobre el proceso (registro de horas con
+  Hourlog: categorías, formato de las referencias y archivos que se suben).
 
 Consúltala antes de decidir alcance, requisitos o arquitectura. Si algo
 contradice a openspec/config.yaml o a la spec viva, pregunta antes de seguir.
@@ -61,3 +63,66 @@ nosotros las decisiones, también fuera de los comandos de OpenSpec.
   alternativas descartadas).
 - No vuelvas a preguntar lo que ya está decidido en openspec/config.yaml, en
   la spec viva (openspec/specs/) o en el issue.
+
+<!-- hourlog:start -->
+## Time tracking (Hourlog)
+
+If the person started the Hourlog timer and asks you to close the session (or you finish the work), close it with:
+
+```
+node .hourlog/hourlog.js stop --title "..." --description "..." --category "<category>" [--reference "..."]
+```
+
+The minutes, date and times come from the timer: do not provide them. If the command says no timer is running, do not make one up: tell the person. Only in that case, or if they ask you to, record an estimate with:
+
+```
+node .hourlog/hourlog.js add --title "..." --description "..." --minutes N --category "<category>" [--reference "..."]
+```
+
+To check or start the timer:
+
+```
+node .hourlog/hourlog.js status
+node .hourlog/hourlog.js start [--ago N]
+```
+
+- `status` only reports. Run `start` only if the person asks you to; `--ago N` starts it N minutes ago. If one is already running, it fails: do not restart it or write `.hourlog/timer.json` by hand.
+- Never discard a timer on your own initiative. `node .hourlog/hourlog.js cancel --confirm` throws the running timer away without recording anything, and that time is lost: use it only if the person expressly asks you to. Without `--confirm` it refuses and tells you how much time would be lost.
+- Valid categories: desarrollo, documentacion, reunion, revision, presentacion, openspec, aprendizaje, infraestructura, otros.
+
+To read the hours (they only read, they change nothing):
+
+```
+node .hourlog/hourlog.js list [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--status proposed|confirmed] [--team] [--json]
+node .hourlog/hourlog.js stats [--team] [--json]
+node .hourlog/hourlog.js report [--print]
+```
+
+- Use these instead of reading or adding up the CSVs yourself: they apply the same rules as VS Code (only confirmed entries count, the week goes from Monday to Sunday).
+- By default they show the person's own hours; `--team` adds up everyone. `report` always covers everyone and saves a new file in `hourlog/reports/`; run it only if the person asks for a report.
+
+Categories are shared by the whole team. You can manage them like the person can:
+
+```
+node .hourlog/hourlog.js category list
+node .hourlog/hourlog.js category add "<name>"
+node .hourlog/hourlog.js category rename "<old>" "<new>"
+node .hourlog/hourlog.js category remove "<name>" [--move-to "<other>"] --confirm
+```
+
+- Use `category add` only if the person asks you to, or if none of the existing categories fits what you did. Use `category rename` only if the person asks you to; it renames the category in every person's entries too.
+- `category remove` also changes the CSV of every person (the entries that use it move to `--move-to`), and it cannot be undone. Never run it with `--confirm` on your own initiative: only if the person expressly asked you to remove that category. Without `--confirm` it refuses and tells you what would change.
+
+Proposals (the entries you record are saved as `proposed` and do not count until they are approved):
+
+```
+node .hourlog/hourlog.js proposals
+node .hourlog/hourlog.js approve --row N --confirm
+node .hourlog/hourlog.js reject --row N --confirm
+```
+
+- `proposals` lists them with a row number. It changes nothing.
+- Never approve or reject a proposal on your own initiative, and never approve your own. Run `approve` or `reject` with `--confirm` only after the person has expressly told you, in this conversation, to approve or reject that proposal. `reject` deletes the entry and cannot be undone. Without `--confirm` they refuse and show you the entry. Use `--all` instead of `--row N` only if the person asked for all of them.
+- Do not edit the hours CSVs by hand: always use these commands. If one fails, read the error and fix the data.
+- The time is an honest estimate of your part of the session; do not invent long durations.
+<!-- hourlog:end -->

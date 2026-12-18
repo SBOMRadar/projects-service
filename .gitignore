@@ -46,3 +46,7 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# Hourlog: personal state and configuration
+.hourlog/timer.json
+.hourlog.local.json

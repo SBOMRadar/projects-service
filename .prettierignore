@@ -6,3 +6,6 @@ openspec
 .claude
 docs
 .github/modernize
+.hourlog
+.hourlog.json
+CLAUDE.md

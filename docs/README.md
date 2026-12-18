@@ -36,6 +36,14 @@ del resto de `docs/`, se actualizan con cada change. Un documento por capacidad 
 | --- | --- | --- |
 | [base.md](desarrollo/base.md) | Base de la API: crear rutas con `routeHandlers`, autenticación con el JWT, errores `problem+json`, métricas, documentación OpenAPI, aislamiento por organización, MongoDB y salud, y logs. | Antes de crear o modificar cualquier endpoint. |
 
+## `metodologia/`: cómo trabajamos
+
+Acuerdos del equipo sobre el proceso, no sobre el código.
+
+| Documento | Qué contiene | Cuándo consultarlo |
+| --- | --- | --- |
+| [registro-horas.md](metodologia/registro-horas.md) | Cómo registramos las horas con Hourlog: qué cuenta, cuándo se registra, categorías, archivos que se suben y cómo consultar las horas. | Antes de empezar a trabajar en una issue y al registrar una entrada. |
+
 ## Añadir un documento
 
 1. Colócalo en la carpeta que le corresponde. Si no encaja en ninguna, se decide en
