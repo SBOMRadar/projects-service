@@ -1,0 +1,76 @@
+import type { Db } from "mongodb";
+import { getDb } from "@/infrastructure/mongo";
+import { ScopedRepository, type OrgOwned } from "@/infrastructure/scoped-repository";
+import type { ApiContext } from "@/lib/with-api";
+
+/**
+ * Acciones que se pueden auditar (RNF-16). Cada issue que audite algo añade aquí las suyas,
+ * con el formato `entidad.verbo` (p. ej. `repository.unlinked`). Está vacío a propósito: B7
+ * solo deja listo el componente.
+ */
+export const AUDIT_ACTIONS = [] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_COLLECTION = "audit_log";
+
+/**
+ * Registro de auditoría tal y como se guarda. `action` es un texto y no un `AuditAction`
+ * porque el catálogo puede cambiar con el tiempo y un registro antiguo debe seguir siendo
+ * legible aunque su acción ya no esté en él.
+ */
+export interface AuditEntry extends OrgOwned {
+  /** `sub` del token del usuario que realizó la acción. */
+  userId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  correlationId: string;
+  createdAt: Date;
+  /** Información adicional opcional. B7 no la rellena. */
+  details?: Record<string, unknown>;
+}
+
+/** Lo que quien registra indica. Usuario, organización y correlación salen del `ctx`. */
+export interface AuditInput<A extends string = AuditAction> {
+  action: A;
+  entityType: string;
+  entityId: string;
+  details?: Record<string, unknown>;
+}
+
+/** Los datos del `ctx` de `withApi` que necesita el registro. */
+export type AuditContext = Pick<ApiContext, "user" | "correlationId" | "log">;
+
+/**
+ * Crea la función que registra acciones. Existe para poder probar la lógica con un
+ * catálogo y una base de datos de prueba, mientras `AUDIT_ACTIONS` siga vacío.
+ */
+export function createAuditRecorder<A extends string>(
+  actions: readonly A[],
+  getDatabase: () => Promise<Db> = getDb,
+) {
+  void actions;
+
+  return async function record(ctx: AuditContext, input: AuditInput<A>): Promise<void> {
+    const db = await getDatabase();
+    const repository = new ScopedRepository<AuditEntry>(
+      db.collection<AuditEntry>(AUDIT_COLLECTION),
+      ctx.user.orgId, // la organización sale siempre del token, nunca de quien registra
+    );
+
+    // Se copian los campos uno a uno (sin `...input`) para que un dato de más, como un
+    // `orgId` ajeno, no llegue al documento.
+    await repository.insert({
+      userId: ctx.user.userId,
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      correlationId: ctx.correlationId,
+      createdAt: new Date(),
+      ...(input.details !== undefined && { details: input.details }),
+    });
+  };
+}
+
+/** Registra una acción importante en el registro de auditoría de la organización del token. */
+export const recordAudit = createAuditRecorder(AUDIT_ACTIONS);
