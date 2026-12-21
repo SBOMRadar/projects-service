@@ -1,7 +1,8 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { MongoClient, type Db } from "mongodb";
-import pino from "pino";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import pino, { type Logger } from "pino";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { metrics } from "@/lib/metrics";
 import { ScopedRepository } from "@/infrastructure/scoped-repository";
 import { AUDIT_COLLECTION, createAuditRecorder, type AuditContext, type AuditEntry } from "./audit";
 
@@ -112,5 +113,80 @@ describe("recordAudit: aislamiento por organización", () => {
 
     expect((await auditOf("org-a").list({ limit: 10, offset: 0 })).total).toBe(1);
     expect((await auditOf("org-b").list({ limit: 10, offset: 0 })).total).toBe(0);
+  });
+});
+
+describe("recordAudit: fallos", () => {
+  const entry = { entityType: "repository", entityId: "repo-1" };
+
+  /** Valor actual del contador para una razón. */
+  const failures = async (reason: string) =>
+    (await metrics.auditFailures.get()).values.find((v) => v.labels.reason === reason)?.value ?? 0;
+
+  const ctxWithLog = () => {
+    const error = vi.fn();
+    const ctx = { ...ctxOf("org-a"), log: { error } as unknown as Logger };
+    return { ctx, error };
+  };
+
+  beforeEach(() => {
+    metrics.auditFailures.reset();
+  });
+
+  it("no guarda una acción fuera del catálogo, cuenta invalid_action y no lanza", async () => {
+    const { ctx, error } = ctxWithLog();
+
+    await expect(
+      record(ctx, { ...entry, action: "repository.deleted" as "repository.linked" }),
+    ).resolves.toBeUndefined();
+
+    expect((await auditOf("org-a").list({ limit: 10, offset: 0 })).total).toBe(0);
+    expect(await failures("invalid_action")).toBe(1);
+    expect(await failures("write_error")).toBe(0);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("si falla el guardado, cuenta write_error, lo escribe en el log y no lanza", async () => {
+    const failingDb = {
+      collection: () => ({ insertOne: () => Promise.reject(new Error("mongo caído")) }),
+    } as unknown as Db;
+    const failing = createAuditRecorder(["repository.linked"], async () => failingDb);
+    const { ctx, error } = ctxWithLog();
+
+    await expect(failing(ctx, { ...entry, action: "repository.linked" })).resolves.toBeUndefined();
+
+    expect(await failures("write_error")).toBe(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toMatchObject({
+      reason: "write_error",
+      action: "repository.linked",
+      entityId: "repo-1",
+    });
+  });
+
+  it("si no se puede obtener la base de datos, tampoco lanza", async () => {
+    const noDb = createAuditRecorder(["repository.linked"], () =>
+      Promise.reject(new Error("sin conexión")),
+    );
+    const { ctx } = ctxWithLog();
+
+    await expect(noDb(ctx, { ...entry, action: "repository.linked" })).resolves.toBeUndefined();
+    expect(await failures("write_error")).toBe(1);
+  });
+
+  it("no lanza aunque el log falle al avisar del error", async () => {
+    const failing = createAuditRecorder(["repository.linked"], () =>
+      Promise.reject(new Error("sin conexión")),
+    );
+    const ctx = {
+      ...ctxOf("org-a"),
+      log: {
+        error: () => {
+          throw new Error("log roto");
+        },
+      } as unknown as Logger,
+    };
+
+    await expect(failing(ctx, { ...entry, action: "repository.linked" })).resolves.toBeUndefined();
   });
 });

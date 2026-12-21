@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
 import { ScopedRepository, type OrgOwned } from "@/infrastructure/scoped-repository";
+import { metrics, type AuditFailureReason } from "@/lib/metrics";
 import type { ApiContext } from "@/lib/with-api";
 
 /**
@@ -49,27 +50,62 @@ export function createAuditRecorder<A extends string>(
   actions: readonly A[],
   getDatabase: () => Promise<Db> = getDb,
 ) {
-  void actions;
+  const allowed: ReadonlySet<string> = new Set(actions);
 
   return async function record(ctx: AuditContext, input: AuditInput<A>): Promise<void> {
-    const db = await getDatabase();
-    const repository = new ScopedRepository<AuditEntry>(
-      db.collection<AuditEntry>(AUDIT_COLLECTION),
-      ctx.user.orgId, // la organización sale siempre del token, nunca de quien registra
-    );
+    // Nunca lanza: un fallo de auditoría no debe tumbar la acción auditada.
+    try {
+      // Los tipos ya impiden una acción ajena al catálogo; esto cubre un `as` o JavaScript.
+      if (!allowed.has(input.action)) {
+        reportFailure(ctx, input, "invalid_action", new Error("Action not in audit catalog"));
+        return;
+      }
 
-    // Se copian los campos uno a uno (sin `...input`) para que un dato de más, como un
-    // `orgId` ajeno, no llegue al documento.
-    await repository.insert({
-      userId: ctx.user.userId,
-      action: input.action,
-      entityType: input.entityType,
-      entityId: input.entityId,
-      correlationId: ctx.correlationId,
-      createdAt: new Date(),
-      ...(input.details !== undefined && { details: input.details }),
-    });
+      const db = await getDatabase();
+      const repository = new ScopedRepository<AuditEntry>(
+        db.collection<AuditEntry>(AUDIT_COLLECTION),
+        ctx.user.orgId, // la organización sale siempre del token, nunca de quien registra
+      );
+
+      // Se copian los campos uno a uno (sin `...input`) para que un dato de más, como un
+      // `orgId` ajeno, no llegue al documento.
+      await repository.insert({
+        userId: ctx.user.userId,
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId,
+        correlationId: ctx.correlationId,
+        createdAt: new Date(),
+        ...(input.details !== undefined && { details: input.details }),
+      });
+    } catch (error) {
+      reportFailure(ctx, input, "write_error", error);
+    }
   };
+}
+
+/** Deja constancia de un registro perdido en el log y en la métrica, sin lanzar nunca. */
+function reportFailure(
+  ctx: AuditContext,
+  input: AuditInput<string>,
+  reason: AuditFailureReason,
+  error: unknown,
+): void {
+  try {
+    metrics.auditFailures.inc({ reason });
+    ctx.log.error(
+      {
+        err: error,
+        reason,
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId,
+      },
+      "Audit record not saved",
+    );
+  } catch {
+    // Avisar del fallo es secundario: si también falla, no se hace nada más.
+  }
 }
 
 /** Registra una acción importante en el registro de auditoría de la organización del token. */
