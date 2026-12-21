@@ -67,6 +67,55 @@ describe("ScopedRepository: findById", () => {
   });
 });
 
+describe("ScopedRepository: list con orden", () => {
+  it("sin `sort` ordena por _id, como hasta ahora", async () => {
+    for (const title of ["c", "a", "b"]) await orgA().insert({ title });
+
+    const { items } = await orgA().list({ limit: 10, offset: 0 });
+
+    const ids = items.map((d) => d._id);
+    expect(ids).toEqual([...ids].sort());
+  });
+
+  it("con `sort` ordena por ese criterio, con el _id para desempatar", async () => {
+    for (const title of ["b", "a", "c", "a"]) await orgA().insert({ title });
+
+    const { items } = await orgA().list({ limit: 10, offset: 0 }, undefined, {
+      title: -1,
+      _id: -1,
+    });
+
+    expect(items.map((d) => d.title)).toEqual(["c", "b", "a", "a"]);
+    const ties = items.filter((d) => d.title === "a").map((d) => d._id);
+    expect(ties).toEqual([...ties].sort().reverse());
+  });
+
+  it("el orden no saca recursos de otra organización", async () => {
+    await orgA().insert({ title: "a1" });
+    await orgB().insert({ title: "b1" });
+
+    const page = await orgA().list({ limit: 10, offset: 0 }, undefined, { title: -1 });
+
+    expect(page.items.map((d) => d.title)).toEqual(["a1"]);
+    expect(page.total).toBe(1);
+  });
+
+  it("las páginas con `sort` no repiten ni saltan recursos", async () => {
+    for (let i = 0; i < 5; i++) await orgA().insert({ title: "igual" });
+    const sort = { title: -1, _id: -1 } as const;
+
+    const pages = [
+      await orgA().list({ limit: 2, offset: 0 }, undefined, sort),
+      await orgA().list({ limit: 2, offset: 2 }, undefined, sort),
+      await orgA().list({ limit: 2, offset: 4 }, undefined, sort),
+    ];
+
+    const ids = pages.flatMap((p) => p.items.map((d) => d._id));
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(5);
+  });
+});
+
 describe("ScopedRepository: list", () => {
   it("devuelve solo los recursos de la organización y su total", async () => {
     await orgA().insert({ title: "a1" });

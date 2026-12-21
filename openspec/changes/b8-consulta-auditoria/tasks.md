@@ -2,7 +2,7 @@
 
 ## 1. Orden configurable en `ScopedRepository`
 
-- [ ] 1.1 Añadir a `ScopedRepository.list` un tercer parámetro opcional `sort`, con `{ _id: 1 }` por defecto, en `src/infrastructure/scoped-repository.ts`, y actualizar el comentario de la clase. Se verifica con tests en `tests/isolation/scoped-repository.test.ts` de que, sin `sort`, el orden sigue siendo por `_id`, y de que con `{ createdAt: -1 }` el resultado sale del más reciente al más antiguo y sigue acotado a la organización; y con `npm run typecheck` sin errores.
+- [x] 1.1 Añadir a `ScopedRepository.list` un tercer parámetro opcional `sort`, con `{ _id: 1 }` por defecto, en `src/infrastructure/scoped-repository.ts`, y actualizar el comentario de la clase. Se verifica con tests en `tests/isolation/scoped-repository.test.ts` de que, sin `sort`, el orden sigue siendo por `_id`, y de que con `{ createdAt: -1 }` el resultado sale del más reciente al más antiguo y sigue acotado a la organización; y con `npm run typecheck` sin errores.
 
 ## 2. Índice de la auditoría
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Collection, Filter, OptionalUnlessRequiredId, UpdateFilter } from "mongodb";
+import type { Collection, Filter, OptionalUnlessRequiredId, Sort, UpdateFilter } from "mongodb";
 
 /** Todo documento pertenece a una organización y tiene un id de texto (UUID). */
 export interface OrgOwned {
@@ -49,14 +49,18 @@ export class ScopedRepository<T extends OrgOwned> {
     return (await this.collection.findOne(this.scoped({ _id: id } as Filter<T>))) as T | null;
   }
 
-  /** Listado siempre paginado, ordenado por `_id` para que las páginas sean estables. */
-  async list(page: PageRequest, filter?: Filter<T>): Promise<Page<T>> {
+  /**
+   * Listado siempre paginado. Por defecto se ordena por `_id` para que las páginas sean
+   * estables. Quien pase otro `sort` debe incluir `_id` como último criterio, para
+   * desempatar documentos con el mismo valor y que las páginas no repitan ni salten ninguno.
+   */
+  async list(page: PageRequest, filter?: Filter<T>, sort: Sort = { _id: 1 }): Promise<Page<T>> {
     const limit = Math.min(Math.max(Math.trunc(page.limit) || 1, 1), MAX_PAGE_SIZE);
     const offset = Math.max(Math.trunc(page.offset) || 0, 0);
     const query = this.scoped(filter);
 
     const [items, total] = await Promise.all([
-      this.collection.find(query).sort({ _id: 1 }).skip(offset).limit(limit).toArray(),
+      this.collection.find(query).sort(sort).skip(offset).limit(limit).toArray(),
       this.collection.countDocuments(query),
     ]);
     return { items: items as T[], total, limit, offset };
