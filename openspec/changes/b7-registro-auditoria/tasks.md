@@ -11,7 +11,7 @@
 
 ## 3. Documentación
 
-- [ ] 3.1 Añadir la sección «Auditoría» a `docs/desarrollo/base.md`: cómo registrar una acción con `recordAudit`, cómo añadir una acción al catálogo y qué ocurre si falla el guardado; con un diagrama Mermaid de flujo de `recordAudit` (comprobación del catálogo, guardado y rama de fallo) y otro de componentes (`withApi`/`ctx`, `recordAudit`, `ScopedRepository`, `audit_log` y métrica). Se verifica comprobando que los dos diagramas se renderizan en la vista previa de Markdown y que el ejemplo de uso compila con `npm run typecheck`.
+- [x] 3.1 Añadir la sección «Auditoría» a `docs/desarrollo/base.md`: cómo registrar una acción con `recordAudit`, cómo añadir una acción al catálogo y qué ocurre si falla el guardado; con un diagrama Mermaid de flujo de `recordAudit` (comprobación del catálogo, guardado y rama de fallo) y otro de componentes (`withApi`/`ctx`, `recordAudit`, `ScopedRepository`, `audit_log` y métrica). Se verifica comprobando que los dos diagramas se renderizan en la vista previa de Markdown y que el ejemplo de uso compila con `npm run typecheck`.
 
 ## 4. Cierre
 

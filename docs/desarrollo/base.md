@@ -17,6 +17,8 @@ flowchart LR
     WithApi --> Metrics["metrics (prom-client)"]
     WithApi --> Problem["errors + problem"]
     Routes --> Repo[ScopedRepository]
+    Routes --> Audit["recordAudit<br/>(auditoría)"]
+    Audit --> Repo
     Routes --> Ready[readiness]
     Routes --> OpenAPI["openapi (Zod)"]
   end
@@ -197,6 +199,7 @@ Node (CPU, memoria, bucle de eventos).
   serie nueva en Prometheus.
 - **Las rutas de operación no se miden:** `/metrics` y la salud usan
   `{ public: true, metrics: false }` para que las cifras reflejen solo el uso real.
+- `audit_record_failures_total{reason}` cuenta los registros de auditoría que no se guardaron (ver «Auditoría»).
 - El registro vive en `globalThis` (`src/lib/metrics.ts`): no lo crees en otro sitio.
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
@@ -318,6 +321,68 @@ classDiagram
 `tests/helpers/example-resource.ts` y `tests/isolation/` son la plantilla: un recurso de
 ejemplo con rutas que usan el JWT real y MongoDB en memoria. Al crear una entidad real,
 copia esos tests con ella.
+
+## Auditoría
+
+Para dejar constancia de una acción importante (vincular o desvincular un repositorio, un
+borrado, el fin de soporte…) usa `recordAudit` de `@/services/audit`. Es la única forma de
+registrar: ninguna issue define su propio formato. Cada registro se guarda en la colección
+`audit_log` con quién lo hizo (`userId`, el `sub` del token), su organización, la acción,
+el tipo y el id de la entidad, la fecha y el id de correlación.
+
+```ts
+// Dentro de un handler de src/app/api, después de que la acción se haya realizado
+await recordAudit(ctx, {
+  action: "repository.unlinked",
+  entityType: "repository",
+  entityId: repo._id,
+});
+```
+
+Reglas:
+
+- `userId`, `orgId` y `correlationId` salen del `ctx` de `withApi`; no se pasan. Por eso
+  `recordAudit` solo sirve dentro de una petición autenticada. Un dato de más en la
+  entrada, como un `orgId`, se ignora.
+- La acción tiene que estar en el catálogo `AUDIT_ACTIONS` (`src/services/audit.ts`), con el
+  formato `entidad.verbo`. Está vacío: **añade ahí las acciones de tu issue** y TypeScript
+  dejará de aceptar cualquier otra. En ejecución también se comprueba, y una acción ajena
+  no se guarda.
+- `details` es opcional (un objeto) y sirve para guardar información adicional. El servicio
+  no guarda por sí mismo el valor anterior y posterior del cambio.
+- Espera la llamada con `await`. **Nunca lanza**: si el guardado falla, la acción auditada
+  continúa. El fallo se escribe en el log (`Audit record not saved`) y se cuenta en la
+  métrica `audit_record_failures_total{reason}`, con `write_error` (no se pudo guardar) o
+  `invalid_action` (acción fuera del catálogo). Es la métrica sobre la que alertar de
+  registros perdidos.
+- Todavía no hay forma de consultar los registros: es la issue B8.
+- En los tests, `createAuditRecorder(acciones, getDatabase)` crea un registrador con un
+  catálogo y una base de datos de prueba (ver `src/services/audit.test.ts`).
+
+Qué hace `recordAudit` cuando se le llama:
+
+```mermaid
+flowchart TD
+  Start(["recordAudit(ctx, entrada)"]) --> Known{"¿La acción está<br/>en AUDIT_ACTIONS?"}
+  Known -- no --> Fail
+  Known -- sí --> Repo["ScopedRepository sobre audit_log<br/>con ctx.user.orgId"]
+  Repo --> Insert["insert: userId, action, entityType, entityId,<br/>correlationId, createdAt y details"]
+  Insert -- error --> Fail["reportFailure:<br/>suma audit_record_failures_total<br/>y escribe ctx.log.error"]
+  Insert -- guardado --> End
+  Fail --> End(["Termina sin lanzar:<br/>la acción auditada continúa"])
+```
+
+Cómo encaja con el resto de la base:
+
+```mermaid
+flowchart LR
+  Handler["Handler<br/>(withApi)"] -- "ctx: user, correlationId, log" --> Record["recordAudit<br/>src/services/audit.ts"]
+  Catalog["AUDIT_ACTIONS<br/>(catálogo)"] --> Record
+  Record --> Repo[ScopedRepository]
+  Repo --> Coll[("audit_log<br/>MongoDB")]
+  Record -. "si falla" .-> Metric["métrica<br/>audit_record_failures_total"]
+  Record -. "si falla" .-> Log["ctx.log"]
+```
 
 ## MongoDB y salud
 
