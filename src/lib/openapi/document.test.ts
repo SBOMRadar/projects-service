@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { generateOpenApiDocument } from "./document";
 
 const doc = generateOpenApiDocument();
+/** Única ruta documentada que exige JWT; el resto de la capacidad `base` es pública. */
+const PROTECTED = "/api/v1/audit-log";
 
 describe("documento OpenAPI", () => {
   it("es un documento OpenAPI 3.1 válido", async () => {
@@ -14,6 +16,7 @@ describe("documento OpenAPI", () => {
 
   it("describe los endpoints base bajo /api/v1", () => {
     expect(Object.keys(doc.paths ?? {}).sort()).toEqual([
+      "/api/v1/audit-log",
       "/api/v1/health/live",
       "/api/v1/health/ready",
       "/api/v1/metrics",
@@ -31,8 +34,21 @@ describe("documento OpenAPI", () => {
   });
 
   it("marca las rutas públicas sin seguridad", () => {
-    for (const path of Object.keys(doc.paths ?? {})) {
+    for (const path of Object.keys(doc.paths ?? {}).filter((path) => path !== PROTECTED)) {
       expect(doc.paths?.[path]?.get?.security, path).toEqual([]);
+    }
+  });
+
+  it("las rutas protegidas no desactivan la seguridad y documentan sus errores", () => {
+    const audit = doc.paths?.[PROTECTED]?.get;
+
+    expect(audit?.security).toBeUndefined(); // hereda el JWT exigido por defecto
+    for (const status of ["400", "401", "500"]) {
+      expect(audit?.responses?.[status]).toMatchObject({
+        content: {
+          "application/problem+json": { schema: { $ref: "#/components/schemas/Problem" } },
+        },
+      });
     }
   });
 

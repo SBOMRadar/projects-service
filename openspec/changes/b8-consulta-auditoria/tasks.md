@@ -15,7 +15,7 @@
 
 ## 4. Endpoint y OpenAPI
 
-- [ ] 4.1 Crear `GET /api/v1/audit-log` en `src/app/api/v1/audit-log/route.ts` con `routeHandlers`: valida la consulta con el esquema, llama a `listAudit` con el `ctx` y responde 200 con `{ items, total, limit, offset }`; documentarlo en `src/lib/openapi/base.ts` con el mismo esquema, la respuesta 200 y los errores 400, 401 y 500. Se verifica con tests de ruta en `src/app/api/v1/audit-log/route.test.ts`, con el JWT real y MongoDB en memoria, de: 200 con registros de la propia organización; 401 sin token; 400 `problem+json` con filtro mal formado y con paginación fuera de límites; una organización indicada en la consulta se ignora; y 405 para otros métodos; y con el test guardián `tests/guard/openapi.test.ts` en verde.
+- [x] 4.1 Crear `GET /api/v1/audit-log` en `src/app/api/v1/audit-log/route.ts` con `routeHandlers`: valida la consulta con el esquema, llama a `listAudit` con el `ctx` y responde 200 con `{ items, total, limit, offset }`; documentarlo en `src/lib/openapi/base.ts` con el mismo esquema, la respuesta 200 y los errores 400, 401 y 500. Se verifica con tests de ruta en `src/app/api/v1/audit-log/route.test.ts`, con el JWT real y MongoDB en memoria, de: 200 con registros de la propia organización; 401 sin token; 400 `problem+json` con filtro mal formado y con paginación fuera de límites; una organización indicada en la consulta se ignora; y 405 para otros métodos; y con el test guardián `tests/guard/openapi.test.ts` en verde.
 
 ## 5. Documentación
 

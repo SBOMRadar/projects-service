@@ -28,8 +28,19 @@ export const AuditQuerySchema = z
     entityId: text.optional(),
     from: timestamp.optional(),
     to: timestamp.optional(),
-    limit: integer.pipe(z.number().min(1).max(MAX_PAGE_SIZE)).default(DEFAULT_AUDIT_PAGE_SIZE),
-    offset: integer.pipe(z.number().min(0)).default(0),
+    limit: integer
+      .pipe(z.number().min(1).max(MAX_PAGE_SIZE))
+      .default(DEFAULT_AUDIT_PAGE_SIZE)
+      .meta({
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_PAGE_SIZE,
+        default: DEFAULT_AUDIT_PAGE_SIZE,
+      }),
+    offset: integer
+      .pipe(z.number().min(0))
+      .default(0)
+      .meta({ type: "integer", minimum: 0, default: 0 }),
   })
   .refine((query) => !query.from || !query.to || query.from <= query.to, {
     path: ["from"],
