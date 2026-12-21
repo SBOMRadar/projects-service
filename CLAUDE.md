@@ -19,6 +19,11 @@ está en openspec/config.yaml: léelo antes de trabajar.
   con main. No se exigen aprobaciones, y las reglas valen también para administradores.
   Las ramas se borran tras el merge.
 - Un commit por tarea, con un mensaje que diga qué tarea cierra.
+- Cronómetro de Hourlog: al empezar a trabajar en cualquier tarea, con issue o sin
+  ella, ejecuta `node .hourlog/hourlog.js status`. Si no hay timer en marcha,
+  arráncalo con `node .hourlog/hourlog.js start`; si ya hay uno, no lo reinicies.
+  Esta regla prevalece sobre la línea del bloque de Hourlog que dice que `start`
+  solo se ejecuta si la persona lo pide.
 - No dejes ninguna referencia a la IA en commits, descripciones de PR ni
   comentarios: sin `Co-Authored-By`, sin «Generated with Claude Code» ni
   atribuciones similares. El único autor es la persona del equipo (David o
