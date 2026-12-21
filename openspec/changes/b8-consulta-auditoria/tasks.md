@@ -6,7 +6,7 @@
 
 ## 2. Índice de la auditoría
 
-- [ ] 2.1 Crear en `src/services/audit.ts` la función `ensureAuditIndexes(db)`, que crea el índice `{ orgId: 1, createdAt: -1, _id: -1 }` en `audit_log` y memoriza la promesa por base de datos (`WeakMap<Db, Promise<void>>`) para hacerlo una sola vez por proceso; si falla, no memoriza el fallo para que se reintente. Se verifica con tests en `src/services/audit.test.ts`, con `mongodb-memory-server`, de que el índice existe tras llamarla, de que llamarla varias veces es inocua y de que, tras un fallo de `createIndex` simulado, la siguiente llamada lo reintenta.
+- [x] 2.1 Crear en `src/services/audit.ts` la función `ensureAuditIndexes(db)`, que crea el índice `{ orgId: 1, createdAt: -1, _id: -1 }` en `audit_log` y memoriza la promesa por cliente y nombre de base de datos para hacerlo una sola vez por proceso; si falla, no memoriza el fallo para que se reintente. Se verifica con tests en `src/services/audit.test.ts`, con `mongodb-memory-server`, de que el índice existe tras llamarla, de que llamarla varias veces es inocua y de que, tras un fallo de `createIndex` simulado, la siguiente llamada lo reintenta.
 
 ## 3. Lectura del registro
 

@@ -1,10 +1,17 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { MongoClient, type Db } from "mongodb";
+import { Collection, MongoClient, type Db } from "mongodb";
 import pino, { type Logger } from "pino";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { metrics } from "@/lib/metrics";
 import { ScopedRepository } from "@/infrastructure/scoped-repository";
-import { AUDIT_COLLECTION, createAuditRecorder, type AuditContext, type AuditEntry } from "./audit";
+import {
+  AUDIT_COLLECTION,
+  AUDIT_INDEX,
+  createAuditRecorder,
+  ensureAuditIndexes,
+  type AuditContext,
+  type AuditEntry,
+} from "./audit";
 
 let server: MongoMemoryServer;
 let client: MongoClient;
@@ -188,5 +195,49 @@ describe("recordAudit: fallos", () => {
     };
 
     await expect(failing(ctx, { ...entry, action: "repository.linked" })).resolves.toBeUndefined();
+  });
+});
+
+describe("ensureAuditIndexes", () => {
+  // Cada test usa su propia base de datos: la creación se memoriza por base de datos.
+  const freshDb = (name: string) => client.db(name);
+  const keys = async (database: Db) =>
+    (await database.collection(AUDIT_COLLECTION).indexes()).map((index) => index.key);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("crea el índice de organización, fecha descendente y _id", async () => {
+    const database = freshDb("audit-index-created");
+
+    await ensureAuditIndexes(database);
+
+    expect(await keys(database)).toContainEqual(AUDIT_INDEX);
+  });
+
+  it("llamarla varias veces es inocua y solo crea el índice una vez", async () => {
+    const database = freshDb("audit-index-once");
+    const createIndex = vi.spyOn(Collection.prototype, "createIndex");
+
+    await ensureAuditIndexes(database);
+    await ensureAuditIndexes(freshDb("audit-index-once")); // otro objeto `Db` de la misma base
+    await Promise.all([ensureAuditIndexes(database), ensureAuditIndexes(database)]);
+
+    expect(createIndex).toHaveBeenCalledTimes(1);
+    expect((await keys(database)).filter((key) => "createdAt" in key)).toHaveLength(1);
+  });
+
+  it("si falla, no memoriza el fallo y la siguiente llamada lo reintenta", async () => {
+    const database = freshDb("audit-index-retry");
+    const createIndex = vi
+      .spyOn(Collection.prototype, "createIndex")
+      .mockRejectedValueOnce(new Error("mongo caído"));
+
+    await expect(ensureAuditIndexes(database)).rejects.toThrow("mongo caído");
+    await expect(ensureAuditIndexes(database)).resolves.toBeUndefined();
+
+    expect(createIndex).toHaveBeenCalledTimes(2);
+    expect(await keys(database)).toContainEqual(AUDIT_INDEX);
   });
 });

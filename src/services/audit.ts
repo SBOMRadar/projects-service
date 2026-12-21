@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, MongoClient } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
 import { ScopedRepository, type OrgOwned } from "@/infrastructure/scoped-repository";
 import { metrics, type AuditFailureReason } from "@/lib/metrics";
@@ -13,6 +13,47 @@ export const AUDIT_ACTIONS = [] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const AUDIT_COLLECTION = "audit_log";
+
+/**
+ * Índice de las consultas de auditoría (B8): la organización, y dentro de ella las fechas de
+ * más reciente a más antigua. `_id` va el último para desempatar registros con la misma
+ * fecha, de modo que las páginas salgan del índice en orden, sin ordenar en memoria.
+ */
+export const AUDIT_INDEX = { orgId: 1, createdAt: -1, _id: -1 } as const;
+
+/**
+ * Creaciones de índices ya lanzadas, por cliente y base de datos. No se puede memorizar por
+ * `Db`: `client.db()` devuelve un objeto nuevo en cada llamada.
+ */
+const indexCreations = new WeakMap<MongoClient, Map<string, Promise<void>>>();
+
+/**
+ * Crea el índice de la auditoría una sola vez por proceso. `createIndex` es idempotente, así
+ * que no importa que cada instancia del servicio lo intente. Si falla, el fallo no se
+ * memoriza: la siguiente llamada lo reintenta.
+ */
+export function ensureAuditIndexes(db: Db): Promise<void> {
+  let byName = indexCreations.get(db.client);
+  if (!byName) {
+    byName = new Map();
+    indexCreations.set(db.client, byName);
+  }
+
+  let pending = byName.get(db.databaseName);
+  if (!pending) {
+    const created = byName;
+    pending = db
+      .collection(AUDIT_COLLECTION)
+      .createIndex(AUDIT_INDEX)
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        created.delete(db.databaseName);
+        throw error;
+      });
+    byName.set(db.databaseName, pending);
+  }
+  return pending;
+}
 
 /**
  * Registro de auditoría tal y como se guarda. `action` es un texto y no un `AuditAction`

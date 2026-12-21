@@ -76,7 +76,7 @@ Decidido con el equipo: solo un índice general, no uno por filtro. Añade `_id`
 
 ### 5. Creación perezosa de los índices
 
-Una función `ensureAuditIndexes(db)` ejecuta `createIndex` y se llama al principio de `listAudit`. `createIndex` es idempotente, así que no importa que cada instancia del servicio lo intente. La promesa se memoriza por base de datos (`WeakMap<Db, Promise<void>>`) para que solo se haga una vez por proceso.
+Una función `ensureAuditIndexes(db)` ejecuta `createIndex` y se llama al principio de `listAudit`. `createIndex` es idempotente, así que no importa que cada instancia del servicio lo intente. La promesa se memoriza por cliente y nombre de base de datos (`WeakMap<MongoClient, Map<string, Promise<void>>>`) para que solo se haga una vez por proceso. No se memoriza por objeto `Db` porque `client.db()` devuelve uno nuevo en cada llamada y la memoria nunca se reutilizaría.
 
 - **Si la creación falla** (por ejemplo, Mongo no responde), no se memoriza el fallo para que se reintente en la siguiente consulta. La consulta continúa: se registra el error con `log.error`, y si Mongo está realmente caído, la propia consulta falla con su error habitual (500). Así un problema al crear el índice no impide consultar.
 - **No se crean en `recordAudit`**: escribir no necesita el índice y añadiría latencia y un punto de fallo a cada acción auditada.
