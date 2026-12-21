@@ -6,7 +6,8 @@ con la extensión de Visual Studio Code **Hourlog**, que guarda cada entrada en 
 
 Este documento recoge cómo la usamos las dos personas del equipo. Las instrucciones para
 el agente están en el bloque de Hourlog de `CLAUDE.md` (lo gestiona la extensión; no lo
-edites a mano).
+edites a mano) y, fuera del bloque, en la regla del cronómetro de la sección «Cómo
+trabajamos», que prevalece sobre el bloque en lo de arrancar el timer.
 
 ## Por qué Hourlog y no Clockify, Toggl u otras
 
@@ -43,6 +44,10 @@ Una entrada por issue o tarea:
 
 1. Al empezar a trabajar en una issue, arranca el timer.
 2. Al acabar (o al cambiar de issue), páralo y rellena la entrada.
+
+El agente también arranca el timer al empezar a trabajar en cualquier tarea, con issue o
+sin ella: comprueba antes con `status` y, si ya hay uno en marcha, no lo reinicia. Así no
+dependemos de acordarnos de activarlo a mano.
 
 Así se pueden sumar después las horas por issue. Si dedicas tiempo a algo sin issue
 (una reunión, por ejemplo), también se registra, con la referencia vacía.

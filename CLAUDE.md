@@ -8,10 +8,22 @@ está en openspec/config.yaml: léelo antes de trabajar.
 
 - Todo el trabajo parte de un issue del tablero y se hace con OpenSpec:
   /opsx:propose → revisión humana → /opsx:apply → /opsx:archive → PR.
-- Una rama por issue, con el nombre indicado en el issue ("Rama / change").
+- Seguimos GitHub Flow (detalle y justificación en docs/metodologia/ramas.md).
+- Una rama por issue, desde main actualizada, con el nombre indicado en el issue
+  ("Rama / change"): `<código-del-issue>-<descripción>`, en minúsculas y con
+  guiones. Todo cambio tiene su issue, también los pequeños; no hay ramas sin issue.
 - Nunca hagas commit ni push directamente a main: todo entra por PR, y la
   descripción del PR incluye "Closes #N".
+- Los PR se mergean con merge commit (nunca squash ni rebase), para conservar un
+  commit por tarea. Para mergear, el CI debe estar en verde y la rama actualizada
+  con main. No se exigen aprobaciones, y las reglas valen también para administradores.
+  Las ramas se borran tras el merge.
 - Un commit por tarea, con un mensaje que diga qué tarea cierra.
+- Cronómetro de Hourlog: al empezar a trabajar en cualquier tarea, con issue o sin
+  ella, ejecuta `node .hourlog/hourlog.js status`. Si no hay timer en marcha,
+  arráncalo con `node .hourlog/hourlog.js start`; si ya hay uno, no lo reinicies.
+  Esta regla prevalece sobre la línea del bloque de Hourlog que dice que `start`
+  solo se ejecuta si la persona lo pide.
 - No dejes ninguna referencia a la IA en commits, descripciones de PR ni
   comentarios: sin `Co-Authored-By`, sin «Generated with Claude Code» ni
   atribuciones similares. El único autor es la persona del equipo (David o
@@ -25,8 +37,8 @@ docs/README.md, con qué contiene cada documento y cuándo consultarlo):
 - docs/proyecto/: análisis funcional del microservicio (fuente de los RF y RNF),
   propuesta de SBOM Radar y enunciado de la asignatura.
 - docs/teoria/: diapositivas de la asignatura.
-- docs/metodologia/: acuerdos del equipo sobre el proceso (registro de horas con
-  Hourlog: categorías, formato de las referencias y archivos que se suben).
+- docs/metodologia/: acuerdos del equipo sobre el proceso (gobernanza de ramas; registro
+  de horas con Hourlog: categorías, formato de las referencias y archivos que se suben).
 
 Consúltala antes de decidir alcance, requisitos o arquitectura. Si algo
 contradice a openspec/config.yaml o a la spec viva, pregunta antes de seguir.

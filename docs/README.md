@@ -42,6 +42,7 @@ Acuerdos del equipo sobre el proceso, no sobre el código.
 
 | Documento | Qué contiene | Cuándo consultarlo |
 | --- | --- | --- |
+| [ramas.md](metodologia/ramas.md) | Gobernanza de ramas: estrategia (GitHub Flow) y su justificación, flujo de trabajo, nombres de ramas, estrategia de merge, protección de `main`, borrado de ramas y entornos. | Antes de crear una rama, abrir un PR o mergear. |
 | [registro-horas.md](metodologia/registro-horas.md) | Cómo registramos las horas con Hourlog: qué cuenta, cuándo se registra, categorías, archivos que se suben y cómo consultar las horas. | Antes de empezar a trabajar en una issue y al registrar una entrada. |
 
 ## Añadir un documento
