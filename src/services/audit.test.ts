@@ -3,12 +3,14 @@ import { Collection, MongoClient, type Db } from "mongodb";
 import pino, { type Logger } from "pino";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { metrics } from "@/lib/metrics";
+import { parseAuditQuery } from "./audit-query";
 import { ScopedRepository } from "@/infrastructure/scoped-repository";
 import {
   AUDIT_COLLECTION,
   AUDIT_INDEX,
   createAuditRecorder,
   ensureAuditIndexes,
+  listAudit,
   type AuditContext,
   type AuditEntry,
 } from "./audit";
@@ -239,5 +241,188 @@ describe("ensureAuditIndexes", () => {
 
     expect(createIndex).toHaveBeenCalledTimes(2);
     expect(await keys(database)).toContainEqual(AUDIT_INDEX);
+  });
+});
+
+describe("listAudit", () => {
+  const at = (iso: string) => new Date(iso);
+  const q = (query = "") => parseAuditQuery(new URLSearchParams(query));
+  const list = (orgId: string, query = "") => listAudit(ctxOf(orgId), q(query), async () => db);
+  const actionsOf = async (orgId: string, query = "") =>
+    (await list(orgId, query)).items.map((item) => item.entityId + "/" + item.action);
+
+  const seed = (
+    orgId: string,
+    entry: Pick<AuditEntry, "userId" | "action" | "entityType" | "entityId"> & { at: string },
+  ) =>
+    auditOf(orgId).insert({
+      userId: entry.userId,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      correlationId: "corr",
+      createdAt: at(entry.at),
+    });
+
+  beforeEach(async () => {
+    // Organización A, de más antiguo a más reciente: e1, e2, e3, e4.
+    await seed("org-a", {
+      userId: "user-1",
+      action: "repository.linked",
+      entityType: "repository",
+      entityId: "r1",
+      at: "2026-12-01T10:00:00Z",
+    });
+    await seed("org-a", {
+      userId: "user-2",
+      action: "repository.unlinked",
+      entityType: "repository",
+      entityId: "r1",
+      at: "2026-12-02T10:00:00Z",
+    });
+    await seed("org-a", {
+      userId: "user-1",
+      action: "repository.linked",
+      entityType: "repository",
+      entityId: "r2",
+      at: "2026-12-03T10:00:00Z",
+    });
+    await seed("org-a", {
+      userId: "user-1",
+      action: "project.deleted",
+      entityType: "project",
+      entityId: "p1",
+      at: "2026-12-04T10:00:00Z",
+    });
+    // Organización B: un usuario y una entidad que no existen en la A.
+    await seed("org-b", {
+      userId: "user-9",
+      action: "repository.linked",
+      entityType: "repository",
+      entityId: "r9",
+      at: "2026-12-02T12:00:00Z",
+    });
+  });
+
+  it("lista del más reciente al más antiguo, con total, tamaño y desplazamiento", async () => {
+    const page = await list("org-a");
+
+    expect(page.items.map((i) => i.entityId)).toEqual(["p1", "r2", "r1", "r1"]);
+    expect(page).toMatchObject({ total: 4, limit: 20, offset: 0 });
+  });
+
+  it("pagina sin cambiar el total", async () => {
+    const page = await list("org-a", "limit=2&offset=1");
+
+    expect(page.items.map((i) => i.entityId)).toEqual(["r2", "r1"]);
+    expect(page).toMatchObject({ total: 4, limit: 2, offset: 1 });
+  });
+
+  it("con la misma fecha, las páginas no repiten ni saltan registros", async () => {
+    await db.collection(AUDIT_COLLECTION).deleteMany({});
+    for (let i = 0; i < 5; i++) {
+      await seed("org-a", {
+        userId: "user-1",
+        action: "repository.linked",
+        entityType: "repository",
+        entityId: `r${i}`,
+        at: "2026-12-01T10:00:00Z",
+      });
+    }
+
+    const ids = [
+      ...(await list("org-a", "limit=2&offset=0")).items,
+      ...(await list("org-a", "limit=2&offset=2")).items,
+      ...(await list("org-a", "limit=2&offset=4")).items,
+    ].map((i) => i._id);
+
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(5);
+  });
+
+  it("filtra por usuario", async () => {
+    expect(await actionsOf("org-a", "userId=user-2")).toEqual(["r1/repository.unlinked"]);
+  });
+
+  it("filtra por acción, también por una que ya no está en el catálogo", async () => {
+    expect(await actionsOf("org-a", "action=project.deleted")).toEqual(["p1/project.deleted"]);
+  });
+
+  it("filtra por tipo de entidad, por id de entidad y por ambos", async () => {
+    expect((await list("org-a", "entityType=project")).total).toBe(1);
+    expect((await list("org-a", "entityId=r1")).total).toBe(2);
+    expect((await list("org-a", "entityType=repository&entityId=r2")).total).toBe(1);
+  });
+
+  it("el rango de fechas incluye los registros con exactamente cada extremo", async () => {
+    const page = await list("org-a", "from=2026-12-02T10:00:00Z&to=2026-12-03T10:00:00Z");
+
+    expect(page.items.map((i) => i.entityId)).toEqual(["r2", "r1"]);
+    expect(page.total).toBe(2);
+  });
+
+  it("admite solo from o solo to", async () => {
+    expect((await list("org-a", "from=2026-12-03T10:00:00Z")).total).toBe(2);
+    expect((await list("org-a", "to=2026-12-01T10:00:00Z")).total).toBe(1);
+  });
+
+  it("los filtros combinados deben cumplirse todos", async () => {
+    const page = await list(
+      "org-a",
+      "userId=user-1&entityType=repository&from=2026-12-02T00:00:00Z",
+    );
+
+    expect(page.items.map((i) => i.entityId)).toEqual(["r2"]);
+  });
+
+  it("sin coincidencias devuelve una lista vacía con total 0", async () => {
+    const page = await list("org-a", "userId=nadie");
+
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(0);
+  });
+
+  it("solo devuelve registros de la organización del token", async () => {
+    expect((await list("org-a")).items.every((i) => i.orgId === "org-a")).toBe(true);
+    expect((await list("org-b")).items.map((i) => i.entityId)).toEqual(["r9"]);
+  });
+
+  it("filtrar por algo que solo existe en otra organización no devuelve nada", async () => {
+    for (const query of ["userId=user-9", "entityId=r9", "entityType=repository&entityId=r9"]) {
+      const page = await list("org-a", query);
+      expect(page.items).toEqual([]);
+      expect(page.total).toBe(0);
+    }
+  });
+
+  it("ignora una organización indicada en la consulta", async () => {
+    expect((await list("org-a", "orgId=org-b")).items.every((i) => i.orgId === "org-a")).toBe(true);
+  });
+
+  it("el listado sale del índice, sin ordenar en memoria", async () => {
+    await list("org-a"); // crea el índice si hace falta
+
+    const plan = await db
+      .collection(AUDIT_COLLECTION)
+      .find({ orgId: "org-a" })
+      .sort({ createdAt: -1, _id: -1 })
+      .explain("queryPlanner");
+    const stages = JSON.stringify(plan.queryPlanner.winningPlan);
+
+    expect(stages).toContain("IXSCAN");
+    expect(stages).not.toContain('"SORT"');
+  });
+
+  it("si no se puede crear el índice, registra el error y consulta igualmente", async () => {
+    vi.spyOn(Collection.prototype, "createIndex").mockRejectedValueOnce(new Error("sin permisos"));
+    const otherDb = client.db("audit-list-index-failure");
+    const error = vi.fn();
+    const ctx = { ...ctxOf("org-a"), log: { error } as unknown as Logger };
+
+    const page = await listAudit(ctx, q(), async () => otherDb);
+
+    expect(page.total).toBe(0);
+    expect(error).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
   });
 });

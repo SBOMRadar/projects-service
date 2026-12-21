@@ -1,8 +1,9 @@
-import type { Db, MongoClient } from "mongodb";
+import type { Db, Filter, MongoClient } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
-import { ScopedRepository, type OrgOwned } from "@/infrastructure/scoped-repository";
+import { ScopedRepository, type OrgOwned, type Page } from "@/infrastructure/scoped-repository";
 import { metrics, type AuditFailureReason } from "@/lib/metrics";
 import type { ApiContext } from "@/lib/with-api";
+import type { AuditQuery } from "./audit-query";
 
 /**
  * Acciones que se pueden auditar (RNF-16). Cada issue que audite algo añade aquí las suyas,
@@ -151,3 +152,44 @@ function reportFailure(
 
 /** Registra una acción importante en el registro de auditoría de la organización del token. */
 export const recordAudit = createAuditRecorder(AUDIT_ACTIONS);
+
+/**
+ * Consulta el registro de auditoría de la organización del token (RNF-16): del más reciente
+ * al más antiguo, paginado y con los filtros recibidos, que se combinan con «y». Solo se
+ * añaden al filtro los campos presentes; el rango de fechas es inclusivo en ambos extremos.
+ *
+ * Crea el índice de la auditoría si hace falta. Si no se puede, la consulta sigue: sería
+ * más lenta, pero un fallo al crear el índice no debe impedir consultar.
+ */
+export async function listAudit(
+  ctx: AuditContext,
+  query: AuditQuery,
+  getDatabase: () => Promise<Db> = getDb,
+): Promise<Page<AuditEntry>> {
+  const db = await getDatabase();
+  try {
+    await ensureAuditIndexes(db);
+  } catch (error) {
+    ctx.log.error({ err: error }, "Audit index not created");
+  }
+
+  const { userId, action, entityType, entityId, from, to, limit, offset } = query;
+  const filter: Filter<AuditEntry> = {
+    ...(userId !== undefined && { userId }),
+    ...(action !== undefined && { action }),
+    ...(entityType !== undefined && { entityType }),
+    ...(entityId !== undefined && { entityId }),
+    ...((from !== undefined || to !== undefined) && {
+      createdAt: {
+        ...(from !== undefined && { $gte: from }),
+        ...(to !== undefined && { $lte: to }),
+      },
+    }),
+  };
+
+  const repository = new ScopedRepository<AuditEntry>(
+    db.collection<AuditEntry>(AUDIT_COLLECTION),
+    ctx.user.orgId, // la organización sale siempre del token, nunca de la consulta
+  );
+  return repository.list({ limit, offset }, filter, { createdAt: -1, _id: -1 });
+}
