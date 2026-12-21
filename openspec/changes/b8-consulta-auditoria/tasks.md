@@ -19,7 +19,7 @@
 
 ## 5. Documentación
 
-- [ ] 5.1 Ampliar la sección «Auditoría» de `docs/desarrollo/base.md` con cómo consultar el registro (parámetros, ejemplo de petición y de respuesta), el índice y por qué se crea de forma perezosa, y que cualquier usuario de la organización puede consultarlo hasta acordar los roles con Identidad. Se verifica comprobando que el ejemplo de petición coincide con el comportamiento de los tests de la ruta y con `npm run format:check` sin errores.
+- [x] 5.1 Ampliar la sección «Auditoría» de `docs/desarrollo/base.md` con cómo consultar el registro (parámetros, ejemplo de petición y de respuesta), el índice y por qué se crea de forma perezosa, y que cualquier usuario de la organización puede consultarlo hasta acordar los roles con Identidad. Se verifica comprobando que el ejemplo de petición coincide con el comportamiento de los tests de la ruta y con `npm run format:check` sin errores.
 
 ## 6. Cierre
 
