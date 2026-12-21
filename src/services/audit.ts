@@ -1,8 +1,9 @@
-import type { Db } from "mongodb";
+import type { Db, Filter, MongoClient } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
-import { ScopedRepository, type OrgOwned } from "@/infrastructure/scoped-repository";
+import { ScopedRepository, type OrgOwned, type Page } from "@/infrastructure/scoped-repository";
 import { metrics, type AuditFailureReason } from "@/lib/metrics";
 import type { ApiContext } from "@/lib/with-api";
+import type { AuditQuery } from "./audit-query";
 
 /**
  * Acciones que se pueden auditar (RNF-16). Cada issue que audite algo añade aquí las suyas,
@@ -13,6 +14,47 @@ export const AUDIT_ACTIONS = [] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const AUDIT_COLLECTION = "audit_log";
+
+/**
+ * Índice de las consultas de auditoría (B8): la organización, y dentro de ella las fechas de
+ * más reciente a más antigua. `_id` va el último para desempatar registros con la misma
+ * fecha, de modo que las páginas salgan del índice en orden, sin ordenar en memoria.
+ */
+export const AUDIT_INDEX = { orgId: 1, createdAt: -1, _id: -1 } as const;
+
+/**
+ * Creaciones de índices ya lanzadas, por cliente y base de datos. No se puede memorizar por
+ * `Db`: `client.db()` devuelve un objeto nuevo en cada llamada.
+ */
+const indexCreations = new WeakMap<MongoClient, Map<string, Promise<void>>>();
+
+/**
+ * Crea el índice de la auditoría una sola vez por proceso. `createIndex` es idempotente, así
+ * que no importa que cada instancia del servicio lo intente. Si falla, el fallo no se
+ * memoriza: la siguiente llamada lo reintenta.
+ */
+export function ensureAuditIndexes(db: Db): Promise<void> {
+  let byName = indexCreations.get(db.client);
+  if (!byName) {
+    byName = new Map();
+    indexCreations.set(db.client, byName);
+  }
+
+  let pending = byName.get(db.databaseName);
+  if (!pending) {
+    const created = byName;
+    pending = db
+      .collection(AUDIT_COLLECTION)
+      .createIndex(AUDIT_INDEX)
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        created.delete(db.databaseName);
+        throw error;
+      });
+    byName.set(db.databaseName, pending);
+  }
+  return pending;
+}
 
 /**
  * Registro de auditoría tal y como se guarda. `action` es un texto y no un `AuditAction`
@@ -110,3 +152,44 @@ function reportFailure(
 
 /** Registra una acción importante en el registro de auditoría de la organización del token. */
 export const recordAudit = createAuditRecorder(AUDIT_ACTIONS);
+
+/**
+ * Consulta el registro de auditoría de la organización del token (RNF-16): del más reciente
+ * al más antiguo, paginado y con los filtros recibidos, que se combinan con «y». Solo se
+ * añaden al filtro los campos presentes; el rango de fechas es inclusivo en ambos extremos.
+ *
+ * Crea el índice de la auditoría si hace falta. Si no se puede, la consulta sigue: sería
+ * más lenta, pero un fallo al crear el índice no debe impedir consultar.
+ */
+export async function listAudit(
+  ctx: AuditContext,
+  query: AuditQuery,
+  getDatabase: () => Promise<Db> = getDb,
+): Promise<Page<AuditEntry>> {
+  const db = await getDatabase();
+  try {
+    await ensureAuditIndexes(db);
+  } catch (error) {
+    ctx.log.error({ err: error }, "Audit index not created");
+  }
+
+  const { userId, action, entityType, entityId, from, to, limit, offset } = query;
+  const filter: Filter<AuditEntry> = {
+    ...(userId !== undefined && { userId }),
+    ...(action !== undefined && { action }),
+    ...(entityType !== undefined && { entityType }),
+    ...(entityId !== undefined && { entityId }),
+    ...((from !== undefined || to !== undefined) && {
+      createdAt: {
+        ...(from !== undefined && { $gte: from }),
+        ...(to !== undefined && { $lte: to }),
+      },
+    }),
+  };
+
+  const repository = new ScopedRepository<AuditEntry>(
+    db.collection<AuditEntry>(AUDIT_COLLECTION),
+    ctx.user.orgId, // la organización sale siempre del token, nunca de la consulta
+  );
+  return repository.list({ limit, offset }, filter, { createdAt: -1, _id: -1 });
+}

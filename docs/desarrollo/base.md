@@ -276,7 +276,9 @@ Reglas:
   conviértelo tú en `NotFoundError`.
 - `list` siempre pagina: exige `limit` y `offset`, limita el tamaño a 100 y devuelve
   `{ items, total, limit, offset }`. Cómo se reciben esos parámetros en la query y cómo se
-  presenta la respuesta lo decide cada endpoint.
+  presenta la respuesta lo decide cada endpoint. Ordena por `_id`; un tercer parámetro
+  `sort` permite otro orden, y entonces `_id` debe ser el último criterio para que las
+  páginas sean estables.
 - `insert` y `update` ignoran un `orgId` o `_id` recibidos en los datos: no se puede
   cambiar la organización de un recurso.
 
@@ -310,7 +312,7 @@ classDiagram
     -Collection collection
     -string orgId
     +findById(id) T|null
-    +list(page, filter) Page~T~
+    +list(page, filter, sort) Page~T~
     +insert(data) T
     +update(id, changes) T|null
     +delete(id) boolean
@@ -355,7 +357,7 @@ Reglas:
   métrica `audit_record_failures_total{reason}`, con `write_error` (no se pudo guardar) o
   `invalid_action` (acción fuera del catálogo). Es la métrica sobre la que alertar de
   registros perdidos.
-- Todavía no hay forma de consultar los registros: es la issue B8.
+- Para leer los registros, ver «Consultar el registro» más abajo.
 - En los tests, `createAuditRecorder(acciones, getDatabase)` crea un registrador con un
   catálogo y una base de datos de prueba (ver `src/services/audit.test.ts`).
 
@@ -382,7 +384,84 @@ flowchart LR
   Repo --> Coll[("audit_log<br/>MongoDB")]
   Record -. "si falla" .-> Metric["métrica<br/>audit_record_failures_total"]
   Record -. "si falla" .-> Log["ctx.log"]
+  Route["GET /api/v1/audit-log"] --> List["listAudit<br/>+ parseAuditQuery"]
+  List --> Repo
+  List -. "primera consulta" .-> Index["ensureAuditIndexes"]
+  Index -.-> Coll
 ```
+
+### Consultar el registro
+
+`GET /api/v1/audit-log` devuelve el registro de auditoría de la organización del token,
+del más reciente al más antiguo y siempre paginado. La organización sale del token: una
+`orgId` en la URL se ignora, y filtrar por un usuario o una entidad que solo existe en otra
+organización devuelve una lista vacía, igual que un filtro sin coincidencias. De momento
+**cualquier usuario autenticado de la organización puede consultarlo**; se restringirá por
+rol cuando se acuerden los roles con Identidad.
+
+Todos los parámetros son opcionales. Los filtros se combinan con «y» y los desconocidos se
+ignoran:
+
+| Parámetro    | Qué filtra o controla                 | Regla                                               |
+| ------------ | ------------------------------------- | --------------------------------------------------- |
+| `userId`     | Usuario que hizo la acción (`sub`)    | Texto de 1 a 256 caracteres                         |
+| `action`     | Acción                                | Texto de 1 a 256 caracteres; no solo las del catálogo |
+| `entityType` | Tipo de entidad                       | Texto de 1 a 256 caracteres                         |
+| `entityId`   | Id de la entidad                      | Texto de 1 a 256 caracteres                         |
+| `from`       | Desde esta fecha, inclusive           | ISO 8601 **con zona horaria**: `2026-12-01T00:00:00Z` |
+| `to`         | Hasta esta fecha, inclusive           | Igual que `from`; no puede ser anterior a `from`    |
+| `limit`      | Tamaño de página                      | Entero de 1 a 100; 20 por defecto                   |
+| `offset`     | Desplazamiento                        | Entero ≥ 0; 0 por defecto                           |
+
+Un parámetro mal formado (una fecha sin zona horaria o sin hora, un rango invertido, un
+tamaño fuera de 1 a 100…) responde 400 `problem+json`, con los campos inválidos en `errors`.
+`entityType` y `entityId` se pueden usar juntos o por separado.
+
+```
+GET /api/v1/audit-log?entityType=repository&from=2026-12-01T00:00:00Z&limit=2
+Authorization: Bearer <jwt>
+```
+
+```json
+{
+  "items": [
+    {
+      "_id": "6f1c…",
+      "orgId": "org-a",
+      "userId": "user-2",
+      "action": "repository.unlinked",
+      "entityType": "repository",
+      "entityId": "r1",
+      "correlationId": "abc-123",
+      "createdAt": "2026-12-02T10:00:00.000Z"
+    }
+  ],
+  "total": 1,
+  "limit": 2,
+  "offset": 0
+}
+```
+
+`total` cuenta todos los registros que cumplen la consulta, no solo los de la página. Un
+registro puede llevar además `details`, si quien lo creó lo indicó.
+
+Cómo funciona por dentro:
+
+- **Lectura:** `listAudit` (`src/services/audit.ts`) usa `ScopedRepository.list`, así que el
+  aislamiento por organización es el de siempre. Se ordena por `{ createdAt: -1, _id: -1 }`:
+  el `_id` desempata registros con la misma fecha para que las páginas no repitan ni salten
+  ninguno. `list` acepta un `sort` opcional (por defecto, por `_id`); quien lo use debe
+  incluir `_id` como último criterio.
+- **Validación:** `parseAuditQuery` (`src/services/audit-query.ts`) valida los parámetros con
+  un esquema Zod, que es también el que describe el endpoint en OpenAPI.
+- **Índice:** la colección tiene un único índice, `{ orgId: 1, createdAt: -1, _id: -1 }`,
+  que sirve el listado y el rango de fechas directamente en ese orden. Los filtros por
+  usuario, acción y entidad se evalúan sobre los registros de la organización que recorre
+  ese índice: con mucho histórico podrían ser lentos, y entonces habría que añadir índices.
+- **Creación del índice:** `ensureAuditIndexes` lo crea de forma perezosa, en la primera
+  consulta tras arrancar y una sola vez por proceso (`createIndex` es idempotente). Si no se
+  puede crear, se registra el error y la consulta sigue. Escribir con `recordAudit` no
+  necesita el índice y no lo crea.
 
 ## MongoDB y salud
 
