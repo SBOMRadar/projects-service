@@ -4,7 +4,12 @@ interface Metrics {
   registry: Registry;
   requests: Counter<"route" | "method" | "status">;
   duration: Histogram<"route" | "method" | "status">;
+  /** Registros de auditoría que no se guardaron (RNF-16). */
+  auditFailures: Counter<"reason">;
 }
+
+/** Por qué un registro de auditoría no se guardó. */
+export type AuditFailureReason = "write_error" | "invalid_action";
 
 function createMetrics(): Metrics {
   const registry = new Registry();
@@ -22,6 +27,12 @@ function createMetrics(): Metrics {
       name: "http_request_duration_seconds",
       help: "Duración de las peticiones HTTP en segundos",
       labelNames: ["route", "method", "status"],
+      registers: [registry],
+    }),
+    auditFailures: new Counter({
+      name: "audit_record_failures_total",
+      help: "Registros de auditoría que no se pudieron guardar",
+      labelNames: ["reason"],
       registers: [registry],
     }),
   };

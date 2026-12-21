@@ -2,7 +2,7 @@
 
 ## 1. Métrica de fallos de auditoría
 
-- [ ] 1.1 Añadir a `src/lib/metrics.ts` el contador `audit_record_failures_total` con la etiqueta `reason` (`write_error` o `invalid_action`), junto a las métricas existentes. Se verifica con un test en `src/lib/metrics.test.ts` de que, tras incrementarlo con cada razón, `/api/v1/metrics` lo expone con esas series, y con `npm run typecheck` sin errores.
+- [x] 1.1 Añadir a `src/lib/metrics.ts` el contador `audit_record_failures_total` con la etiqueta `reason` (`write_error` o `invalid_action`), junto a las métricas existentes. Se verifica con un test en `src/lib/metrics.test.ts` de que, tras incrementarlo con cada razón, `/api/v1/metrics` lo expone con esas series, y con `npm run typecheck` sin errores.
 
 ## 2. Componente de auditoría
 
