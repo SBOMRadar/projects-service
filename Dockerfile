@@ -33,5 +33,11 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 USER node
 EXPOSE 3000
 
+# Salud del contenedor: consulta /live, que no depende de MongoDB, para que una caída de la
+# base de datos no marque como enfermo (y reinicie) un servicio que no tiene la culpa.
+# Se usa node (fetch) porque la imagen no trae curl. Lee PORT por si se cambia el puerto.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health/live').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
 # Forma exec: node es el proceso principal y recibe directamente la señal de parada.
 CMD ["node", "server.js"]
