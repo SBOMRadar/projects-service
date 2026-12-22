@@ -20,3 +20,62 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Comprueba que la imagen y el docker compose se construyen y arrancan, para que el
+  # Dockerfile o el compose no se rompan sin que nadie lo note (RNF-21).
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir la imagen
+        run: docker build -t projects-service:ci .
+
+      # Sin MongoDB: /live no depende de ella. Se acorta el intervalo del healthcheck para no
+      # esperar los 30 s por defecto; los demás valores son los de la imagen.
+      - name: Arrancar la imagen y comprobar su salud
+        run: |
+          docker run -d --name smoke -p 3000:3000 \
+            -e MONGODB_URI=mongodb://no-existe:27017 -e MONGODB_DB=ci \
+            --health-interval=2s --health-start-period=2s \
+            projects-service:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' smoke)
+            echo "Salud del contenedor: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 2
+          done
+          [ "$status" = "healthy" ] || { echo "El contenedor no llegó a healthy"; exit 1; }
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/v1/health/live
+
+      - name: Logs de la imagen (si falla)
+        if: failure()
+        run: docker logs smoke
+
+      - name: Parar la imagen
+        if: always()
+        run: docker rm -f smoke
+
+      # Con un .env copiado de .env.example, como haría quien lo use en local.
+      - name: Arrancar docker compose y comprobar su salud
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+          for i in $(seq 1 45); do
+            app=$(docker compose ps --format '{{.Health}}' app)
+            mongo=$(docker compose ps --format '{{.Health}}' mongo)
+            echo "Salud: app=$app mongo=$mongo"
+            [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] && break
+            sleep 2
+          done
+          [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] || { echo "El compose no llegó a healthy"; exit 1; }
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/v1/health/ready
+
+      - name: Logs del compose (si falla)
+        if: failure()
+        run: docker compose logs
+
+      - name: Parar docker compose
+        if: always()
+        run: docker compose down -v

@@ -12,7 +12,7 @@
 
 ## 3. CI
 
-- [ ] 3.1 Añadir a `.github/workflows/ci.yml` un job que construya la imagen, la arranque con variables de entorno de prueba y compruebe con reintentos que `/api/v1/health/live` responde 200, mostrando los logs del contenedor si falla. Se verifica con `npm run format:check` sobre el YAML, ejecutando en local los mismos comandos del job (build, `docker run`, `curl` con reintentos) y comprobando que el job nuevo sale en verde en el PR, sin romper el job `ci` existente.
+- [x] 3.1 Añadir a `.github/workflows/ci.yml` un job que construya la imagen, la arranque con variables de entorno de prueba y compruebe con reintentos que `/api/v1/health/live` responde 200, mostrando los logs del contenedor si falla. Se verifica con `npm run format:check` sobre el YAML, ejecutando en local los mismos comandos del job (build, `docker run`, `curl` con reintentos) y comprobando que el job nuevo sale en verde en el PR, sin romper el job `ci` existente.
 
 ## 4. Documentación
 
@@ -27,3 +27,4 @@
 
 - Revisión humana de la implementación antes de cada commit (un commit por tarea).
 - Anotar el RNF-21 en el análisis funcional (PDF), que no se edita desde el repositorio.
+- Comprobar que el job `docker` de CI sale en verde en el PR y, si el equipo quiere que bloquee el merge, añadirlo a los checks obligatorios de `main` en GitHub.
