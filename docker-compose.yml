@@ -1,0 +1,40 @@
+# Entorno de desarrollo local: el servicio y MongoDB como dos servicios independientes.
+#
+#   docker compose up                  # los dos
+#   docker compose up mongo            # solo MongoDB (p. ej. para usarla con `npm run dev`)
+#   docker compose up app              # solo el servicio, con APP_MONGODB_URI apuntando a otra MongoDB
+#
+# Requiere un fichero `.env` (cópialo de `.env.example`). No se sube al repositorio.
+
+services:
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo_data:/data/db
+    # Solo accesible desde esta máquina; sin autenticación porque es solo para desarrollo.
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # No declara `depends_on: mongo`: así `docker compose up app` no arranca la MongoDB del
+  # compose cuando se usa una externa. No hace falta, porque la conexión es perezosa y
+  # /api/v1/health/ready responde 503 hasta que MongoDB esté disponible.
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Dentro del contenedor `localhost` es el propio contenedor, y el .env apunta ahí para
+      # `npm run dev`. Por defecto se usa el servicio `mongo`; con APP_MONGODB_URI, otra MongoDB.
+      MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    # Tiempo para apagarse antes de que Docker lo mate (Docker Desktop puede traer solo 1 s).
+    stop_grace_period: 10s
+
+volumes:
+  mongo_data:

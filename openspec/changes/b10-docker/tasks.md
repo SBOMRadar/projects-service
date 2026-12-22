@@ -8,7 +8,7 @@
 
 ## 2. docker compose
 
-- [ ] 2.1 Crear `docker-compose.yml` (D7 y D8) con los servicios `mongo` (imagen oficial, volumen con nombre, healthcheck propio, puerto solo en `127.0.0.1`) y `app` (`build: .`, `env_file: .env` obligatorio, `MONGODB_URI` con `${APP_MONGODB_URI:-mongodb://mongo:27017}`, puerto `${APP_PORT:-3000}:3000` y sin `depends_on`), y documentar `APP_PORT` y `APP_MONGODB_URI` en `.env.example`. Se verifica con `docker compose config` sin errores y, a mano, con los escenarios de la spec: `docker compose up` deja `ready` en 200; `docker compose up mongo` arranca solo Mongo; `docker compose up app` con `APP_MONGODB_URI` apuntando a una Mongo externa funciona sin levantar `mongo`; sin `.env` Compose falla con un mensaje claro; y tras `docker compose rm` del contenedor de Mongo y volver a levantarlo, los datos escritos antes siguen ahí.
+- [x] 2.1 Crear `docker-compose.yml` (D7 y D8) con los servicios `mongo` (imagen oficial, volumen con nombre, healthcheck propio, puerto solo en `127.0.0.1`) y `app` (`build: .`, `env_file: .env` obligatorio, `MONGODB_URI` con `${APP_MONGODB_URI:-mongodb://mongo:27017}`, puerto `${APP_PORT:-3000}:3000` y sin `depends_on`), y documentar `APP_PORT` y `APP_MONGODB_URI` en `.env.example`. Se verifica con `docker compose config` sin errores y, a mano, con los escenarios de la spec: `docker compose up` deja `ready` en 200; `docker compose up mongo` arranca solo Mongo; `docker compose up app` con `APP_MONGODB_URI` apuntando a una Mongo externa funciona sin levantar `mongo`; sin `.env` Compose falla con un mensaje claro; y tras `docker compose rm` del contenedor de Mongo y volver a levantarlo, los datos escritos antes siguen ahí.
 
 ## 3. CI
 
