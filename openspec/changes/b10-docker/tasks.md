@@ -21,7 +21,7 @@
 
 ## 5. Cierre
 
-- [ ] 5.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar contra `specs/base/spec.md` los ocho escenarios de RNF-21 con la imagen y el compose finales. Se verifica con los cinco comandos sin errores y cada escenario comprobado.
+- [x] 5.1 Ejecutar `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build`, y repasar contra `specs/base/spec.md` los ocho escenarios de RNF-21 con la imagen y el compose finales. Se verifica con los cinco comandos sin errores y cada escenario comprobado.
 
 ## Workflow follow-up
 
