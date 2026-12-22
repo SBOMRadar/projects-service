@@ -31,8 +31,9 @@ services:
       # Dentro del contenedor `localhost` es el propio contenedor, y el .env apunta ahí para
       # `npm run dev`. Por defecto se usa el servicio `mongo`; con APP_MONGODB_URI, otra MongoDB.
       MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017}
+    # Solo accesible desde esta máquina, como MongoDB: la API no debe quedar expuesta en la red local.
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     # Tiempo para apagarse antes de que Docker lo mate (Docker Desktop puede traer solo 1 s).
     stop_grace_period: 10s
 

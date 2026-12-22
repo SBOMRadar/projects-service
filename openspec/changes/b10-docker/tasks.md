@@ -17,7 +17,7 @@
 ## 4. Documentación
 
 - [x] 4.1 Añadir la sección «Docker» a `docs/desarrollo/base.md`: construir la imagen, arrancarla con `docker run`, usar `docker compose` (todo, solo Mongo, solo el servicio con una Mongo externa), el `.env` y el formato del PEM con `\n`, el healthcheck y por qué usa `live`; actualizar la tabla de variables con `APP_PORT` y `APP_MONGODB_URI` y añadir una línea en `README.md`. Se verifica ejecutando cada comando tal como está escrito en la documentación y con `npm run format:check` sin errores.
-- [ ] 4.2 Añadir en esa sección un diagrama Mermaid de las etapas de la imagen y de la topología del compose (el tipo de diagrama se acuerda con el equipo antes de escribirlo). Se verifica comprobando que el bloque `mermaid` se renderiza en la vista previa de GitHub o de VS Code y que refleja el `Dockerfile` y el compose tal como quedaron.
+- [x] 4.2 Añadir en esa sección un diagrama Mermaid de las etapas de la imagen y de la topología del compose (el tipo de diagrama se acuerda con el equipo antes de escribirlo). Se verifica comprobando que el bloque `mermaid` se renderiza en la vista previa de GitHub o de VS Code y que refleja el `Dockerfile` y el compose tal como quedaron.
 
 ## 5. Cierre
 

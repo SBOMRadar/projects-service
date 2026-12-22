@@ -504,7 +504,7 @@ variables de entorno al arrancar el contenedor.
 
 ```bash
 docker build -t projects-service .
-docker run --rm -p 3000:3000 \
+docker run --rm -p 127.0.0.1:3000:3000 \
   -e MONGODB_URI=mongodb://host.docker.internal:27017 \
   -e MONGODB_DB=projects-service \
   projects-service
@@ -518,6 +518,28 @@ es la máquina anfitriona en Docker Desktop; en Linux añade
 La imagen se construye en tres etapas (dependencias, compilación y ejecución). La última solo
 lleva el resultado de `next build` en modo `standalone` y las dependencias que el servicio usa,
 y se ejecuta con el usuario `node`, sin privilegios de root.
+
+```mermaid
+flowchart LR
+  Repo["Repositorio<br/>(.dockerignore deja fuera .env,<br/>tests, docs y node_modules)"]
+  subgraph deps["Etapa deps"]
+    D1["package.json y<br/>package-lock.json"] --> D2["npm ci"]
+  end
+  subgraph build["Etapa build"]
+    B1["node_modules<br/>y código fuente"] --> B2["next build<br/>(sin variables de entorno)"]
+  end
+  subgraph runner["Etapa runner: imagen final"]
+    R1[".next/standalone y<br/>.next/static"] --> R2["usuario node<br/>node server.js"]
+  end
+  Repo --> D1
+  Repo -- "código" --> B1
+  D2 -- "node_modules" --> B1
+  B2 -- "solo standalone y static" --> R1
+```
+
+Las dependencias de desarrollo (TypeScript...) existen solo en las dos primeras etapas: no llegan
+a la imagen final. Al copiar primero `package*.json`, Docker reutiliza la capa de `npm ci` mientras
+las dependencias no cambien.
 
 ### docker compose
 
@@ -539,6 +561,24 @@ Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del con
 | Solo MongoDB (para usar `npm run dev`) | `docker compose up -d mongo`: queda en `localhost:27017`, solo accesible desde tu máquina |
 | Solo el servicio, con otra MongoDB    | `APP_MONGODB_URI=mongodb://host:27017 docker compose up -d app`                   |
 
+```mermaid
+flowchart LR
+  Dev(["Tu máquina"])
+  Env[".env<br/>(fuera del repositorio)"]
+  Ext[("MongoDB externa<br/>(opcional)")]
+  subgraph compose["docker compose"]
+    App["app<br/>imagen del Dockerfile"]
+    Mongo[("mongo<br/>mongo:8")]
+    Vol[("volumen<br/>mongo_data")]
+  end
+  Dev -- "127.0.0.1:3000" --> App
+  Dev -. "127.0.0.1:27017<br/>(para npm run dev)" .-> Mongo
+  Env -- "env_file" --> App
+  App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017" --> Mongo
+  App -. "APP_MONGODB_URI,<br/>si se define" .-> Ext
+  Mongo --- Vol
+```
+
 `app` no depende de `mongo`, a propósito: así el tercer caso no arranca la MongoDB del compose.
 No hace falta esperar a MongoDB, porque el servicio se conecta la primera vez que la necesita
 y `ready` responde 503 hasta que esté disponible.
@@ -547,7 +587,8 @@ Con `docker compose down` se paran y eliminan los contenedores y **los datos se 
 `docker compose down -v` se borra también el volumen y, con él, los datos. La MongoDB del
 compose no tiene autenticación: es solo para desarrollo.
 
-El puerto del host es el 3000; cámbialo con `APP_PORT` en el `.env`.
+El servicio queda en `http://localhost:3000`, publicado solo en `127.0.0.1` (no es accesible desde otras
+máquinas de la red, igual que MongoDB). Cambia el puerto con `APP_PORT` en el `.env`.
 
 ### La clave pública del JWT en el `.env`
 

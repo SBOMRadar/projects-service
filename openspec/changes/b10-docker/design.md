@@ -62,7 +62,7 @@ Se declara en el `Dockerfile` y no en el compose para que viaje con la imagen. S
 ### D7. `docker-compose.yml` con dos servicios sin dependencia entre sí
 
 - **`mongo`**: imagen oficial de MongoDB, volumen con nombre para `/data/db` y healthcheck propio. Se publica solo en `127.0.0.1:27017`, para poder usarlo con `npm run dev` y herramientas de escritorio sin exponerlo a la red. Sin autenticación: es solo para desarrollo local.
-- **`app`**: `build: .`, `env_file: .env` (obligatorio: si falta, Compose falla) y puerto `${APP_PORT:-3000}:3000`.
+- **`app`**: `build: .`, `env_file: .env` (obligatorio: si falta, Compose falla) y puerto `127.0.0.1:${APP_PORT:-3000}:3000`, también solo accesible desde la máquina local, para no exponer la API en la red.
 
 `app` **no** declara `depends_on: mongo`. Si lo hiciera, `docker compose up app` arrancaría también el MongoDB del compose, y el escenario "servicio y MongoDB por separado" no se cumpliría. No hace falta: la conexión es perezosa y `ready` responde 503 hasta que MongoDB esté listo (comportamiento ya especificado).
 
