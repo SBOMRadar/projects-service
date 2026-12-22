@@ -22,6 +22,9 @@ npm run dev                  # http://localhost:3000/api/v1/health/live
 
 CI (GitHub Actions) ejecuta lint, formato, tipos, tests y build en cada push y PR.
 
+Para ejecutar el servicio y MongoDB en contenedores: `cp .env.example .env` y `docker compose up -d`
+(guía completa en [`docs/desarrollo/base.md`](docs/desarrollo/base.md#docker)).
+
 ## Estructura
 
 - `src/app/api/v1/` — route handlers de la API.

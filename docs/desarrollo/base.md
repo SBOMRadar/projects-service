@@ -490,9 +490,101 @@ Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
 
+## Docker
+
+El servicio se empaqueta como una imagen Docker (`Dockerfile`) y se puede ejecutar junto a
+MongoDB con `docker compose` (`docker-compose.yml`). Ambos están en la raíz del repositorio;
+el comportamiento exigido es el requisito RNF-21 de la spec.
+
+La imagen es **una sola para todos los entornos**: se construye sin ninguna variable y no
+contiene secretos ni ficheros `.env`. La configuración (MongoDB, claves...) se inyecta como
+variables de entorno al arrancar el contenedor.
+
+### Construir y ejecutar la imagen
+
+```bash
+docker build -t projects-service .
+docker run --rm -p 3000:3000 \
+  -e MONGODB_URI=mongodb://host.docker.internal:27017 \
+  -e MONGODB_DB=projects-service \
+  projects-service
+```
+
+Las variables se pasan con `-e`, o todas juntas con `--env-file .env`. `host.docker.internal`
+es la máquina anfitriona en Docker Desktop; en Linux añade
+`--add-host=host.docker.internal:host-gateway`. Comprueba que responde con
+`curl http://localhost:3000/api/v1/health/live`.
+
+La imagen se construye en tres etapas (dependencias, compilación y ejecución). La última solo
+lleva el resultado de `next build` en modo `standalone` y las dependencias que el servicio usa,
+y se ejecuta con el usuario `node`, sin privilegios de root.
+
+### docker compose
+
+El compose define dos servicios independientes, `app` (el servicio) y `mongo` (MongoDB, con
+sus datos en el volumen `mongo_data`). Necesita un fichero `.env` en la raíz, que no se sube
+al repositorio:
+
+```bash
+cp .env.example .env    # y rellena los valores
+```
+
+Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del contenedor,
+`localhost` es el propio contenedor, así que el compose sustituye `MONGODB_URI` por
+`mongodb://mongo:27017` aunque el `.env` apunte a `localhost`.
+
+| Qué quieres                           | Comando                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| Servicio y MongoDB                    | `docker compose up -d`                                                            |
+| Solo MongoDB (para usar `npm run dev`) | `docker compose up -d mongo`: queda en `localhost:27017`, solo accesible desde tu máquina |
+| Solo el servicio, con otra MongoDB    | `APP_MONGODB_URI=mongodb://host:27017 docker compose up -d app`                   |
+
+`app` no depende de `mongo`, a propósito: así el tercer caso no arranca la MongoDB del compose.
+No hace falta esperar a MongoDB, porque el servicio se conecta la primera vez que la necesita
+y `ready` responde 503 hasta que esté disponible.
+
+Con `docker compose down` se paran y eliminan los contenedores y **los datos se conservan**; con
+`docker compose down -v` se borra también el volumen y, con él, los datos. La MongoDB del
+compose no tiene autenticación: es solo para desarrollo.
+
+El puerto del host es el 3000; cámbialo con `APP_PORT` en el `.env`.
+
+### La clave pública del JWT en el `.env`
+
+`IDENTITY_JWT_PUBLIC_KEY` es un PEM de varias líneas. En el `.env` escríbelo en **una línea**,
+entre comillas dobles y con los saltos de línea como `\n`:
+
+```
+IDENTITY_JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMIIB...\n-----END PUBLIC KEY-----"
+```
+
+### Salud del contenedor
+
+La imagen declara un `HEALTHCHECK` que consulta `/api/v1/health/live` cada 30 s (con 3 s de
+límite y 10 s de margen al arrancar), y `docker ps` muestra el estado `healthy` o `unhealthy`.
+Usa `live` y no `ready` a propósito: MongoDB va desplegada por separado y, si cae, reiniciar el
+servicio no lo arregla. Si MongoDB no responde, el contenedor sigue `healthy` y es `ready` el que
+da 503. Algunas plataformas de nube ignoran el `HEALTHCHECK` y piden sus propias sondas; la ruta
+a usar es la misma.
+
+### Parada
+
+`docker stop` y `docker compose stop` envían `SIGTERM` y esperan un tiempo antes de matar el
+proceso. El servicio se apaga solo, normalmente en menos de un segundo, pero puede tardar unos
+segundos más si MongoDB es inalcanzable porque su nombre no se resuelve. Docker Desktop puede
+traer un tiempo de espera de solo 1 s, que mataría al proceso (código de salida 137), por eso el
+compose fija `stop_grace_period: 10s`. Si usas `docker run`, añade `--stop-timeout 10`.
+
+### Integración continua
+
+El job `docker` de `.github/workflows/ci.yml` construye la imagen, la arranca y comprueba que
+llega a `healthy` y que `live` responde; después levanta el compose con un `.env` copiado de
+`.env.example` y comprueba que `app` y `mongo` están `healthy` y que `ready` responde 200.
+
 ## Variables de entorno
 
-Copia `.env.example` a `.env.local` y rellena los valores. Ningún secreto va en el código.
+Copia `.env.example` a `.env.local` (para `npm run dev`) o a `.env` (para `docker compose`) y
+rellena los valores. Ningún secreto va en el código.
 
 | Variable                  | Qué es                                                                       |
 | ------------------------- | ---------------------------------------------------------------------------- |
@@ -502,3 +594,5 @@ Copia `.env.example` a `.env.local` y rellena los valores. Ningún secreto va en
 | `MONGODB_DB`              | Nombre de la base de datos                                                   |
 | `MONGODB_TIMEOUT_MS`      | Espera máxima del driver; 2000 por defecto                                   |
 | `LOG_LEVEL`               | Nivel de logs; `info` por defecto                                            |
+| `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
+| `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
