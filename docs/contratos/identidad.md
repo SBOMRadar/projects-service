@@ -57,20 +57,47 @@ Hoy cualquier usuario autenticado de la organización puede consultar la auditor
 - No se reenvía el JWT del usuario.
 - En nuestras rutas internas, **la organización va en la ruta**:
   `/internal/v1/organizations/{orgId}/...`.
+- El token de servicio se pide a Identidad con `POST /api/v1/auth/token`, con nuestro
+  `client_id` y nuestro secreto, y se reutiliza hasta que esté a punto de caducar.
+
+### Token de servicio
+
+| Claim | Contenido |
+| --- | --- |
+| `iss` | Emisor, Identidad |
+| `sub` | `client_id` del servicio que llama |
+| `aud` | Servicio al que se llama (`identity-service`, `documentation-service`…), no `sbom-radar` |
+| `scope` | Permisos concedidos |
+| `token_use` | Uso del token |
+| `exp` | Caducidad (5 minutos) |
+
+No lleva `org`.
 
 Los tokens de servicio se implementarán con las primeras rutas internas (#31 y #32).
 
-## Preguntas para Identidad
+## Configuración y claves
 
-- [ ] ¿Qué valor exacto tendrá `iss` en desarrollo y en producción?
-- [ ] ¿Cuál es la URL completa del JWKS desde otro servicio? ¿Los tokens llevan `kid`?
-      ¿Cada cuánto rotan las claves?
-- [ ] ¿Qué claims lleva un token de servicio? ¿Su `aud` es también `sbom-radar`?
-- [ ] ¿Cómo conseguimos nuestro `client_id`, el secreto y los `scope`?
+| Dato | En local | En la nube |
+| --- | --- | --- |
+| `iss` | `http://localhost:8080` | URL del gateway, todavía sin decidir |
+| JWKS | `http://localhost:8081/.well-known/jwks.json` | La misma ruta con la URL de Identidad |
+
+- `iss` y la URL del JWKS van en variables de entorno.
+- Los tokens llevan `kid`. Las claves rotan cada 90 días: se guardan en caché y, si llega
+  un `kid` desconocido, se vuelven a pedir.
+
+## Credenciales
+
+- Identidad nos asigna el `client_id`, que es el nombre del servicio (por ejemplo,
+  `projects-service`), y nos pasa el secreto por privado. El secreto va solo en `.env`.
+- Los `scope` nos los dan cuando les digamos a qué necesitamos llamar.
 
 ## Pendiente
 
-- [ ] Cerrar los acuerdos comunes y recibir las respuestas de Identidad.
+- [ ] Pedir los `scope` a Identidad: comprobar el plan (#26) y consultar los expedientes
+      en [Cumplimiento](cumplimiento.md) (#12).
+- [ ] Confirmar nuestro `client_id` exacto y que sea el `aud` de quienes nos llamen.
+- [ ] Cerrar los acuerdos comunes.
 - [ ] Adaptar el código y la spec `base` con un change de OpenSpec.
 - [ ] Corregir el contrato con Vulnerabilidades (#56): rutas `/internal/v1` y la
       organización en la ruta, en lugar de la cabecera `X-Org-Id`.
