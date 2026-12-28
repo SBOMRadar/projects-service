@@ -10,6 +10,7 @@ nueva versión del documento.
 | --- | --- | --- |
 | [Analisis_funcional_Microservicio_2.pdf](proyecto/Analisis_funcional_Microservicio_2.pdf) | Análisis funcional de «Proyectos e ingesta» (v1.0, 09/12/2026): requisitos funcionales y no funcionales, dependencias, servicios externos, aportaciones al pricing y riesgos. | Fuente de los RF y RNF que cita cada issue y cada change. Consúltalo siempre al proponer o implementar. |
 | [02-proyectos-e-ingesta.md](proyecto/02-proyectos-e-ingesta.md) | Notas de partida del microservicio: responsabilidad, eventos que publica y consume, saga de cierre, pricing. Anterior al análisis funcional; lo no marcado como decidido no es definitivo. | Para entender el contexto y las relaciones con otros microservicios. Si contradice al análisis funcional, manda el análisis. |
+| [acuerdos-comunes-sbom-radar.pdf](proyecto/acuerdos-comunes-sbom-radar.pdf) | Acuerdos comunes entre los microservicios: JWT, roles, errores, llamadas REST y eventos. Todavía admiten cambios. | Antes de acordar o implementar algo que afecte a otro microservicio. |
 | [SBOM_Radar_propuesta.pdf](proyecto/SBOM_Radar_propuesta.pdf) | Propuesta general de SBOM Radar (noviembre de 2026): idea, a quién va dirigido y por qué ahora (Cyber Resilience Act). | Para el contexto de negocio de toda la aplicación. |
 | [Proyecto-2027.pdf](proyecto/Proyecto-2027.pdf) | Enunciado de la asignatura: características del microservicio y de la aplicación, en nivel básico y avanzado. | Para saber qué se evalúa y qué características avanzadas se pueden implementar. |
 
@@ -44,6 +45,14 @@ Acuerdos del equipo sobre el proceso, no sobre el código.
 | --- | --- | --- |
 | [ramas.md](metodologia/ramas.md) | Gobernanza de ramas: estrategia (GitHub Flow) y su justificación, flujo de trabajo, nombres de ramas, estrategia de merge, protección de `main`, borrado de ramas y entornos. | Antes de crear una rama, abrir un PR o mergear. |
 | [registro-horas.md](metodologia/registro-horas.md) | Cómo registramos las horas con Hourlog: qué cuenta, cuándo se registra, categorías, archivos que se suben y cómo consultar las horas. | Antes de empezar a trabajar en una issue y al registrar una entrada. |
+
+## `contratos/`: acuerdos con otros microservicios
+
+Qué compartimos con cada microservicio y qué esperamos de él. Un documento por microservicio.
+
+| Documento | Qué contiene | Cuándo consultarlo |
+| --- | --- | --- |
+| [identidad.md](contratos/identidad.md) | Contrato con Identidad (pendiente de cerrar): claims del JWT, permisos de cada rol, llamadas entre servicios y preguntas abiertas. | Antes de tocar la autenticación o de crear un endpoint con permisos. |
 
 ## Añadir un documento
 
