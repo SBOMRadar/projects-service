@@ -1,0 +1,26 @@
+# Lo que no debe entrar en el contexto de construcción de la imagen.
+
+# Dependencias y salida de build: se generan dentro de la imagen
+node_modules
+.next
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# Configuración local y secretos: nunca dentro de la imagen
+.env*
+!.env.example
+
+# Control de versiones y herramientas del equipo
+.git
+.github
+.hourlog
+hourlog
+openspec
+docs
+CLAUDE.md
+
+# Tests: el código de producción no los importa
+**/*.test.ts
+tests
+vitest.config.mts

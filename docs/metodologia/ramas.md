@@ -71,7 +71,7 @@ La rama `main` está protegida con estas reglas:
 | Regla | Valor | Motivo |
 | --- | --- | --- |
 | PR obligatorio | Sí | Todo entra por PR; no se commitea a `main`. |
-| CI en verde | Sí (check `ci`) | `main` debe estar siempre en un estado desplegable. |
+| CI en verde | Sí (checks `ci` y `docker`) | `main` debe estar siempre en un estado desplegable. |
 | Rama actualizada con `main` antes de mergear | Sí | Evita romper `main` con una integración que no se ha probado. |
 | Aprobaciones | No se exigen | Con dos personas, exigirlas nos retrasaría mucho. La revisión se hace igualmente, pero no bloquea el merge. |
 | Aplicar a administradores | Sí | Las reglas valen también para nosotros: nadie puede saltárselas. |
