@@ -162,8 +162,9 @@ throw new ValidationError([{ field: "name", message: "Required" }]); // 400
 throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
 ```
 
-También existen `UnauthenticatedError` (401, lo lanza la autenticación) y
-`ServiceUnavailableError` (503, lo lanza `health/ready`).
+También existen `UnauthenticatedError` (401, lo lanzan la autenticación y los webhooks),
+`PayloadTooLargeError` (413, lo lanza `readBody`) y `ServiceUnavailableError` (503, lo lanza
+`health/ready`).
 
 ```mermaid
 flowchart LR
@@ -175,7 +176,8 @@ flowchart LR
   S --> N["NotFoundError → 404"]
   S --> M["MethodNotAllowedError → 405 (+ Allow)"]
   S --> SU["ServiceUnavailableError → 503"]
-  V & U & N & M & SU & E500 --> PR["application/problem+json<br/>con correlationId"]
+  S --> PL["PayloadTooLargeError → 413"]
+  V & U & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
@@ -490,6 +492,88 @@ Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
 
+## GitHub App y webhooks
+
+SBOM Radar se conecta con GitHub mediante una GitHub App, que avisa al servicio (webhook)
+de los `push` y las releases. En desarrollo usamos una app compartida, `sbom-radar-dev`,
+registrada en la organización SBOMRadar; la de producción será otra, con su propia clave y
+secreto, y se creará cuando haya un despliegue. El servicio todavía solo recibe los avisos:
+los verifica y los registra.
+
+### Registrar una app
+
+En <https://github.com/organizations/SBOMRadar/settings/apps/new>:
+
+| Campo | Valor |
+| --- | --- |
+| GitHub App name | Un nombre libre en todo GitHub |
+| Homepage URL | La URL del repositorio |
+| Webhook URL | Un canal nuevo de <https://smee.io/new> (en producción, la URL del servicio) |
+| Webhook secret | `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| Repository permissions → Contents | Read-only (incluye las releases) |
+| Subscribe to events | Push y Release |
+| Where can this app be installed? | Only on this account |
+
+Después, en la página de la app: apunta el **App ID**, pulsa **Generate a private key** (se
+descarga un `.pem`) y en **Install App** instálala en la organización, solo en
+`demo-repository` para las pruebas.
+
+### Configurar tu máquina
+
+Si la app ya existe, no la registres otra vez: pide el secreto y la URL del canal por un
+canal privado y genera tu propia clave privada (hay que ser owner de la organización o
+*app manager* de la app). Copia `.env.example` a `.env.local` y rellena `GITHUB_APP_ID`,
+`GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` y `SMEE_URL`. La clave va en una línea,
+como la de Identidad; este comando la imprime así, con las comillas:
+
+```bash
+node -e "console.log(JSON.stringify(require('fs').readFileSync(process.argv[1],'utf8')))" ruta/a/la-clave.pem
+```
+
+El `.pem`, el secreto y la URL del canal no se suben al repositorio ni se publican: con la
+URL cualquiera puede leer los avisos.
+
+### Recibir avisos en local
+
+GitHub no puede llamar a `localhost`, así que [smee.io](https://smee.io) recibe los avisos y
+`smee-client` los reenvía a tu máquina. En dos terminales:
+
+```bash
+npm run dev
+npm run webhooks
+```
+
+Para probarlo, haz un `push` a `demo-repository`: `npm run webhooks` muestra
+`POST …/api/v1/webhooks/github - 202` y `npm run dev` escribe `GitHub webhook received`.
+Para repetir un aviso sin tocar el repositorio, usa *Redeliver* en la pestaña *Advanced* de
+la app. Como el canal es compartido, también verás los avisos que provoque la otra persona.
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant S as smee.io
+  participant C as npm run webhooks
+  participant W as /api/v1/webhooks/github
+  G->>S: aviso firmado (X-Hub-Signature-256)
+  S-->>C: lo entrega por una conexión abierta
+  C->>W: POST con las mismas cabeceras
+  alt cuerpo de más de 25 MB
+    W-->>C: 413
+  else firma ausente o incorrecta
+    W-->>C: 401
+  else firma válida
+    W->>W: registra evento, entrega, acción y repositorio
+    W-->>C: 202
+  end
+```
+
+En producción no hay smee: GitHub llama directamente al servicio.
+
+Si un aviso responde 401, comprueba que `GITHUB_WEBHOOK_SECRET` es el mismo que el de la
+app; si responde 500, que la variable está en `.env.local`. `smee-client` vuelve a
+serializar el JSON antes de reenviarlo, así que un 401 con el secreto correcto podría venir
+de ahí.
+
 ## Docker
 
 El servicio se empaqueta como una imagen Docker (`Dockerfile`) y se puede ejecutar junto a
@@ -635,5 +719,9 @@ rellena los valores. Ningún secreto va en el código.
 | `MONGODB_DB`              | Nombre de la base de datos                                                   |
 | `MONGODB_TIMEOUT_MS`      | Espera máxima del driver; 2000 por defecto                                   |
 | `LOG_LEVEL`               | Nivel de logs; `info` por defecto                                            |
+| `GITHUB_APP_ID`           | Identificador de la GitHub App (lo usará G1)                                 |
+| `GITHUB_APP_PRIVATE_KEY`  | Clave privada de la app en PEM, con los saltos como `\n` (la usará G1)       |
+| `GITHUB_WEBHOOK_SECRET`   | Secreto con el que GitHub firma los avisos                                   |
+| `SMEE_URL`                | Solo en desarrollo: canal de smee.io que usa `npm run webhooks`              |
 | `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
 | `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
