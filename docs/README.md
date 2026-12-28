@@ -45,6 +45,14 @@ Acuerdos del equipo sobre el proceso, no sobre el código.
 | [ramas.md](metodologia/ramas.md) | Gobernanza de ramas: estrategia (GitHub Flow) y su justificación, flujo de trabajo, nombres de ramas, estrategia de merge, protección de `main`, borrado de ramas y entornos. | Antes de crear una rama, abrir un PR o mergear. |
 | [registro-horas.md](metodologia/registro-horas.md) | Cómo registramos las horas con Hourlog: qué cuenta, cuándo se registra, categorías, archivos que se suben y cómo consultar las horas. | Antes de empezar a trabajar en una issue y al registrar una entrada. |
 
+## `contratos/`: acuerdos con otros microservicios
+
+Qué compartimos con cada microservicio y qué esperamos de él. Un documento por microservicio.
+
+| Documento | Qué contiene | Cuándo consultarlo |
+| --- | --- | --- |
+| [vulnerabilidades.md](contratos/vulnerabilidades.md) | Contrato con Vulnerabilidades (propuesta pendiente de acordar): autenticación, consultas del SBOM y de componentes, y eventos. | Antes de implementar un evento o una consulta que use Vulnerabilidades. |
+
 ## Añadir un documento
 
 1. Colócalo en la carpeta que le corresponde. Si no encaja en ninguna, se decide en
