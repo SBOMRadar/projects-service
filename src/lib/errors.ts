@@ -49,6 +49,12 @@ export class MethodNotAllowedError extends AppError {
   }
 }
 
+export class PayloadTooLargeError extends AppError {
+  constructor(detail = "The request body is too large.") {
+    super(413, "Content Too Large", detail);
+  }
+}
+
 export class ServiceUnavailableError extends AppError {
   constructor(detail = "The service is temporarily unavailable.") {
     super(503, "Service Unavailable", detail);

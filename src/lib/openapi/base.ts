@@ -117,3 +117,28 @@ registry.registerPath({
     500: internalError,
   },
 });
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/webhooks/github",
+  summary: "Recibe los avisos de la GitHub App",
+  description:
+    "No lleva JWT: se verifica la firma HMAC-SHA256 del cuerpo con el secreto del webhook. Los avisos se registran y todavía no se procesan.",
+  tags: ["Webhooks"],
+  security: [],
+  request: {
+    headers: z.object({
+      "X-Hub-Signature-256": z.string().describe("`sha256=` y el HMAC del cuerpo en hexadecimal"),
+      "X-GitHub-Event": z.string().optional(),
+      "X-GitHub-Delivery": z.string().optional(),
+    }),
+    body: { content: { "application/json": { schema: z.looseObject({}) } } },
+  },
+  responses: {
+    202: { description: "Aviso recibido", headers: successHeaders },
+    400: problemResponse("El cuerpo no es JSON"),
+    401: problemResponse("Falta la firma o no coincide"),
+    413: problemResponse("El cuerpo supera los 25 MB"),
+    500: internalError,
+  },
+});
