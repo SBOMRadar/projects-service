@@ -21,6 +21,7 @@ describe("documento OpenAPI", () => {
       "/api/v1/health/ready",
       "/api/v1/metrics",
       "/api/v1/openapi.json",
+      "/api/v1/webhooks/github",
     ]);
   });
 
@@ -35,7 +36,8 @@ describe("documento OpenAPI", () => {
 
   it("marca las rutas públicas sin seguridad", () => {
     for (const path of Object.keys(doc.paths ?? {}).filter((path) => path !== PROTECTED)) {
-      expect(doc.paths?.[path]?.get?.security, path).toEqual([]);
+      const operation = doc.paths?.[path]?.get ?? doc.paths?.[path]?.post;
+      expect(operation?.security, path).toEqual([]);
     }
   });
 
