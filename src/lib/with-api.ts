@@ -1,9 +1,10 @@
 import { authenticate } from "./auth";
 import { CORRELATION_HEADER, resolveCorrelationId } from "./correlation";
-import { AppError, UnauthenticatedError } from "./errors";
+import { AppError, ForbiddenError, UnauthenticatedError } from "./errors";
 import type { AuthUser } from "./jwt";
 import { logger, type Logger } from "./logger";
 import { metrics, routeLabel } from "./metrics";
+import { hasPermission, type Permission } from "./permissions";
 import { toProblemResponse } from "./problem";
 
 /** Segundo argumento que Next.js pasa a las rutas dinámicas (p. ej. `[id]`). */
@@ -29,13 +30,22 @@ export type PublicApiHandler = (
 ) => Response | Promise<Response>;
 export type ApiHandler = (request: Request, ctx: ApiContext) => Response | Promise<Response>;
 
-export interface WithApiOptions {
-  /** La ruta no exige JWT (salud, métricas, OpenAPI, webhooks…). */
-  public: true;
+interface RouteOptions {
   /** Etiqueta de la ruta en las métricas. Por defecto se deduce de la URL y los parámetros. */
   route?: string;
   /** `false` para no medir la ruta (métricas y salud: no son uso real del servicio). */
   metrics?: boolean;
+}
+
+export interface WithApiOptions extends RouteOptions {
+  /** La ruta no exige JWT (salud, métricas, OpenAPI, webhooks…). */
+  public: true;
+}
+
+export interface ProtectedApiOptions extends RouteOptions {
+  public?: never;
+  /** Permiso que debe tener el rol del token. Sin él, vale cualquier rol. */
+  permission?: Permission;
 }
 
 export type WrappedHandler = (request: Request, routeContext?: RouteContext) => Promise<Response>;
@@ -52,11 +62,11 @@ const WITH_API = Symbol.for("projects-service.withApi");
  * Por defecto la ruta exige JWT y el handler recibe `ctx.user`. Una ruta pública
  * se declara con `{ public: true }` y su handler no tiene `ctx.user`.
  */
-export function withApi(handler: ApiHandler): WrappedHandler;
+export function withApi(handler: ApiHandler, options?: ProtectedApiOptions): WrappedHandler;
 export function withApi(handler: PublicApiHandler, options: WithApiOptions): WrappedHandler;
 export function withApi(
   handler: ApiHandler | PublicApiHandler,
-  options?: WithApiOptions,
+  options?: WithApiOptions | ProtectedApiOptions,
 ): WrappedHandler {
   const wrapped: WrappedHandler = async (request, routeContext) => {
     const correlationId = resolveCorrelationId(request.headers);
@@ -75,6 +85,12 @@ export function withApi(
       } else {
         const user = await authenticate(request);
         log = log.child({ userId: user.userId, orgId: user.orgId });
+        const permission = options?.permission;
+        if (permission && !hasPermission(user.role, permission)) {
+          // Qué faltaba solo se registra; la respuesta es genérica, como la del 401.
+          log.debug({ permission, role: user.role }, "Permission denied");
+          throw new ForbiddenError();
+        }
         response = await (handler as ApiHandler)(request, { correlationId, params, log, user });
       }
     } catch (error) {

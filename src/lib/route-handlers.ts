@@ -1,7 +1,9 @@
 import { MethodNotAllowedError } from "./errors";
+import type { Permission } from "./permissions";
 import {
   withApi,
   type ApiHandler,
+  type ProtectedApiOptions,
   type PublicApiHandler,
   type WithApiOptions,
   type WrappedHandler,
@@ -9,6 +11,11 @@ import {
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 type Method = (typeof METHODS)[number];
+
+/** Opciones de una ruta protegida: las de `withApi`, con el permiso de cada método. */
+type ProtectedRouteOptions = Omit<ProtectedApiOptions, "permission"> & {
+  permissions?: Partial<Record<Method, Permission>>;
+};
 
 interface Handlers {
   GET: WrappedHandler;
@@ -28,21 +35,25 @@ interface Handlers {
  * `HEAD` lo atiende Next.js a partir de `GET`.
  *
  * La ruta exige JWT salvo que se declare `{ public: true }` (afecta a todos sus
- * métodos).
+ * métodos). En una ruta protegida, `permissions` indica el permiso de cada método; el
+ * que no lo declara admite cualquier rol.
  *
  *   export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers({
  *     GET: listThings,
  *     POST: createThing,
- *   });
+ *   }, { permissions: { POST: "thing:write" } });
  */
-export function routeHandlers(implemented: Partial<Record<Method, ApiHandler>>): Handlers;
+export function routeHandlers(
+  implemented: Partial<Record<Method, ApiHandler>>,
+  options?: ProtectedRouteOptions,
+): Handlers;
 export function routeHandlers(
   implemented: Partial<Record<Method, PublicApiHandler>>,
   options: WithApiOptions,
 ): Handlers;
 export function routeHandlers(
   implemented: Partial<Record<Method, ApiHandler | PublicApiHandler>>,
-  options?: WithApiOptions,
+  options?: WithApiOptions | ProtectedRouteOptions,
 ): Handlers {
   const allowed: string[] = METHODS.filter((method) => implemented[method]);
   if (allowed.includes("GET")) allowed.push("HEAD");
@@ -53,7 +64,15 @@ export function routeHandlers(
   };
   const wrap = (method: Method) => {
     const handler = implemented[method] ?? notAllowed;
-    return options ? withApi(handler as PublicApiHandler, options) : withApi(handler as ApiHandler);
+    if (options?.public) return withApi(handler as PublicApiHandler, options);
+
+    // Un método no implementado responde 405 con cualquier rol.
+    const permission = implemented[method] ? options?.permissions?.[method] : undefined;
+    return withApi(handler as ApiHandler, {
+      route: options?.route,
+      metrics: options?.metrics,
+      permission,
+    });
   };
 
   return {

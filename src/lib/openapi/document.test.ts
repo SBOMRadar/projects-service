@@ -21,6 +21,7 @@ describe("documento OpenAPI", () => {
       "/api/v1/health/ready",
       "/api/v1/metrics",
       "/api/v1/openapi.json",
+      "/api/v1/webhooks/github",
     ]);
   });
 
@@ -35,7 +36,8 @@ describe("documento OpenAPI", () => {
 
   it("marca las rutas públicas sin seguridad", () => {
     for (const path of Object.keys(doc.paths ?? {}).filter((path) => path !== PROTECTED)) {
-      expect(doc.paths?.[path]?.get?.security, path).toEqual([]);
+      const operation = doc.paths?.[path]?.get ?? doc.paths?.[path]?.post;
+      expect(operation?.security, path).toEqual([]);
     }
   });
 
@@ -43,6 +45,7 @@ describe("documento OpenAPI", () => {
     const audit = doc.paths?.[PROTECTED]?.get;
 
     expect(audit?.security).toBeUndefined(); // hereda el JWT exigido por defecto
+    expect(Object.keys(audit?.responses ?? {})).toEqual(expect.arrayContaining(["403", "503"]));
     for (const status of ["400", "401", "500"]) {
       expect(audit?.responses?.[status]).toMatchObject({
         content: {

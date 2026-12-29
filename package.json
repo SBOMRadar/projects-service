@@ -7,6 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
+    "webhooks": "node --env-file=.env.local scripts/webhooks.mjs",
+    "identity": "node scripts/identity.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -37,6 +39,7 @@
     "eslint-config-prettier": "^10.2.0",
     "mongodb-memory-server": "^12.0.0",
     "prettier": "^3.10.3",
+    "smee-client": "^5.0.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

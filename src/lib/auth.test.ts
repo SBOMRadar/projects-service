@@ -5,7 +5,7 @@ import { UnauthenticatedError } from "./errors";
 const { verifyAccessToken } = vi.hoisted(() => ({ verifyAccessToken: vi.fn() }));
 vi.mock("./jwt", () => ({ verifyAccessToken }));
 
-const user = { userId: "user-1", orgId: "org-1", roles: [] };
+const user = { userId: "user-1", orgId: "org-1", role: "OWNER" as const };
 
 function requestWith(authorization?: string) {
   return new Request("http://localhost/api/v1/things", {

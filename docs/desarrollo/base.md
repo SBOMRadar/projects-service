@@ -22,7 +22,7 @@ flowchart LR
     Routes --> Ready[readiness]
     Routes --> OpenAPI["openapi (Zod)"]
   end
-  Identity[Identidad] -. "clave pública (env)" .-> Auth
+  Identity[Identidad] -. "claves públicas (JWKS)" .-> Auth
   Repo --> Mongo[(MongoDB)]
   Ready --> Mongo
 ```
@@ -78,7 +78,7 @@ sobre ella.
 | `correlationId` | Identificador de correlación de la petición                                   |
 | `params`        | Parámetros de la ruta dinámica (vacío si no hay)                              |
 | `log`           | Logger (`pino`) que añade `correlationId` (y `userId` y `orgId`) a cada línea |
-| `user`          | `{ userId, orgId, roles }` del token. Solo en rutas protegidas                |
+| `user`          | `{ userId, orgId, role }` del token. Solo en rutas protegidas                 |
 
 `withApi` se encarga además de devolver `X-Correlation-Id` en la respuesta.
 
@@ -97,8 +97,13 @@ sequenceDiagram
     W->>H: handler(request, ctx)
   else ruta protegida
     W->>A: authenticate(request)
-    A-->>W: user (userId, orgId, roles)
-    W->>H: handler(request, ctx con user)
+    A-->>W: user (userId, orgId, role)
+    alt el rol no tiene el permiso del método
+      W->>P: ForbiddenError (403)
+      P-->>W: problem+json
+    else tiene permiso, o el método no pide ninguno
+      W->>H: handler(request, ctx con user)
+    end
   end
   alt error
     H-->>W: lanza un error
@@ -130,8 +135,9 @@ Son públicas por diseño la salud, las métricas, el documento OpenAPI y los we
 token responde 401 con el mismo mensaje genérico y la cabecera `WWW-Authenticate: Bearer`;
 el motivo real solo se escribe en el log a nivel `debug`.
 
-Si el servicio está mal configurado (falta la clave o no es válida) no es un 401: es un
-500 que se registra en el log.
+No todo fallo es un 401. Si no tenemos la clave del token porque Identidad no responde, es
+un 503; si el servicio está mal configurado (falta una variable), es un 500 que se registra
+en el log.
 
 ```mermaid
 flowchart TD
@@ -139,14 +145,121 @@ flowchart TD
   H -- no --> E401["401 (WWW-Authenticate: Bearer)"]
   H -- sí --> V{"¿verifyAccessToken válido?"}
   V -- no --> E401
-  V -- "sí, pero clave mal configurada" --> E500["500 (se registra en el log)"]
-  V -- sí --> U["ctx.user = userId, orgId, roles"]
+  V -- "Identidad caída y sin la clave" --> E503[503]
+  V -- "falta configuración" --> E500["500 (se registra en el log)"]
+  V -- sí --> U["ctx.user = userId, orgId, role"]
   E401 -. "motivo real solo en log debug" .-> L[(log)]
 ```
 
 Las variables de entorno de la autenticación están en el apartado «Variables de entorno».
-El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
-provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
+El token sigue el [contrato con Identidad](../contratos/identidad.md), que solo conocen
+`src/lib/jwt.ts` y `src/lib/identity-keys.ts`: firma `RS256` con `kid`, `iss` igual a
+`IDENTITY_JWT_ISSUER`, `aud` `sbom-radar`, `exp`, `sub` (usuario), `org` (organización) y
+`org_role` (`OWNER`, `ADMIN`, `COMPLIANCE_OFFICER`, `DEVELOPER` o `VIEWER`). Si falta algo
+o no coincide, es un 401.
+
+Para los tests, `tests/helpers/identity.ts` simula a Identidad y firma tokens.
+
+### Claves de Identidad (JWKS)
+
+`src/lib/identity-keys.ts` obtiene las claves públicas de Identidad del JWKS
+(`IDENTITY_JWKS_URL`) y entrega a `jwtVerify` la que corresponde al `kid` del token.
+
+- Las claves se guardan en memoria. Se vuelven a pedir al validar un token si tienen más de
+  10 minutos o si su `kid` no está entre ellas; no hay temporizador.
+- Entre dos peticiones pasan al menos 30 segundos y cada una espera como mucho 5. Las
+  peticiones simultáneas comparten la llamada.
+- Si Identidad no responde (o responde algo que no es un JWKS), se conservan las claves
+  anteriores sin límite de tiempo. Sin la clave del token, la respuesta es 503.
+- Una clave que Identidad deja de publicar deja de valer en 10 minutos como mucho, salvo
+  que Identidad esté caída.
+- Todavía no hay reintentos ni circuit breaker: llegarán con el cliente HTTP de B6, que
+  sustituirá a `fetchJwks`.
+
+```mermaid
+flowchart TD
+  T[Token] --> K{"¿Trae kid?"}
+  K -- no --> E401[401]
+  K -- sí --> C{"¿kid en caché y claves<br/>de menos de 10 min?"}
+  C -- sí --> OK[Verificar la firma]
+  C -- no --> W{"¿Han pasado 30 s desde<br/>la última petición?"}
+  W -- sí --> F["Pedir el JWKS<br/>(si falla, se conservan las claves)"]
+  W -- no --> H
+  F --> H{"¿kid en caché?"}
+  H -- sí --> OK
+  H -- no --> L{"¿Falló la última petición?"}
+  L -- sí --> E503[503]
+  L -- no --> E401
+```
+
+Qué pasa cuando Identidad cae:
+
+```mermaid
+sequenceDiagram
+  participant A as API
+  participant C as identity-keys
+  participant I as Identidad
+  A->>C: token con kid 1
+  C->>I: GET JWKS
+  I-->>C: claves (kid 1)
+  C-->>A: clave 1
+  Note over I: Identidad cae
+  A->>C: token con kid 1, pasados 10 min
+  C->>I: GET JWKS
+  I--xC: sin respuesta
+  C-->>A: clave 1 (la de la caché)
+  A->>C: token con kid 2
+  C-->>A: 503
+  Note over I: Identidad vuelve
+  A->>C: token con kid 2, pasados 30 s
+  C->>I: GET JWKS
+  I-->>C: claves (kid 1 y 2)
+  C-->>A: clave 2
+```
+
+### Permisos por rol
+
+La tabla de `src/lib/permissions.ts` dice qué roles tiene cada permiso; hoy solo
+`audit:read` (`OWNER`, `ADMIN` y `COMPLIANCE_OFFICER`). La ruta declara el permiso de cada
+método y `withApi` lo comprueba después de autenticar y antes del handler:
+
+```ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
+  { GET: listThings, DELETE: deleteThing },
+  { permissions: { DELETE: "thing:delete" } },
+);
+```
+
+- **Un método sin permiso declarado admite cualquier rol**, también `VIEWER`. Al añadir un
+  `POST`, `PUT`, `PATCH` o `DELETE`, mira el
+  [cuadro de roles](../contratos/identidad.md#roles) y declara el suyo.
+- Sin permiso, la respuesta es 403 con un mensaje genérico; qué permiso faltaba solo se
+  escribe en el log a nivel `debug`.
+- Para un permiso nuevo, añádelo a la tabla: TypeScript no deja declarar uno que no exista.
+- `HEAD` usa el permiso de `GET`.
+
+### Probar en local con la Identidad simulada
+
+Mientras no conectemos con Identidad, `npm run identity` la simula. Con las variables de
+`.env.example` en tu `.env.local`, en dos terminales:
+
+```bash
+npm run identity
+npm run dev
+```
+
+El simulador publica el JWKS en el puerto 8081 e imprime un token de cada rol para las
+organizaciones `org-a` y `org-b`, válido 8 horas. Úsalo en la cabecera:
+
+```bash
+curl -H "Authorization: Bearer <token>" http://localhost:3000/api/v1/audit-log
+```
+
+- Las claves se generan al arrancar y no se guardan: al reiniciarlo, los tokens anteriores
+  dejan de valer e imprime otros.
+- Si reinicias el simulador con el servicio en marcha, el primer token nuevo puede dar 401
+  durante los 30 segundos del intervalo mínimo entre peticiones de claves.
+- Las claves anteriores pueden seguir en la caché del servicio hasta 10 minutos.
 
 ## Devolver errores
 
@@ -155,15 +268,22 @@ lo convierte a `application/problem+json` (RFC 9457) con el identificador de
 correlación.
 
 ```ts
-import { MethodNotAllowedError, NotFoundError, ValidationError } from "@/lib/errors";
+import {
+  ForbiddenError,
+  MethodNotAllowedError,
+  NotFoundError,
+  ValidationError,
+} from "@/lib/errors";
 
+throw new ForbiddenError(); // 403 (lo lanza withApi si falta el permiso)
 throw new NotFoundError(); // 404
 throw new ValidationError([{ field: "name", message: "Required" }]); // 400
 throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
 ```
 
-También existen `UnauthenticatedError` (401, lo lanza la autenticación) y
-`ServiceUnavailableError` (503, lo lanza `health/ready`).
+También existen `UnauthenticatedError` (401, lo lanzan la autenticación y los webhooks),
+`PayloadTooLargeError` (413, lo lanza `readBody`) y `ServiceUnavailableError` (503, lo lanza
+`health/ready`).
 
 ```mermaid
 flowchart LR
@@ -172,10 +292,12 @@ flowchart LR
   Q -- sí --> S[Subclase]
   S --> V["ValidationError → 400 (+ errors)"]
   S --> U["UnauthenticatedError → 401 (+ WWW-Authenticate)"]
+  S --> F["ForbiddenError → 403"]
   S --> N["NotFoundError → 404"]
   S --> M["MethodNotAllowedError → 405 (+ Allow)"]
   S --> SU["ServiceUnavailableError → 503"]
-  V & U & N & M & SU & E500 --> PR["application/problem+json<br/>con correlationId"]
+  S --> PL["PayloadTooLargeError → 413"]
+  V & U & F & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
@@ -241,6 +363,8 @@ registry.registerPath({
   para describirla. No dupliques la forma de los datos a mano.
 - Por defecto una operación exige el JWT. Una ruta pública pone `security: []`.
 - Las respuestas de error usan `problemResponse(...)`, que referencia el esquema `Problem`.
+  Las comunes ya están en `registry.ts`: `unauthorized`, `internalError`, `forbidden` (rutas
+  con permiso) e `identityUnavailable` (503 de cualquier ruta protegida).
 - Un test (`tests/guard/openapi.test.ts`) falla si una ruta de `src/app/api` no está en el
   documento, o al revés. La ruta comodín de rutas desconocidas es la única excepción.
 
@@ -393,11 +517,11 @@ flowchart LR
 ### Consultar el registro
 
 `GET /api/v1/audit-log` devuelve el registro de auditoría de la organización del token,
-del más reciente al más antiguo y siempre paginado. La organización sale del token: una
-`orgId` en la URL se ignora, y filtrar por un usuario o una entidad que solo existe en otra
-organización devuelve una lista vacía, igual que un filtro sin coincidencias. De momento
-**cualquier usuario autenticado de la organización puede consultarlo**; se restringirá por
-rol cuando se acuerden los roles con Identidad.
+del más reciente al más antiguo y siempre paginado. Solo lo consultan los roles con el
+permiso `audit:read` (`OWNER`, `ADMIN` y `COMPLIANCE_OFFICER`); el resto recibe 403. La
+organización sale del token: una `orgId` en la URL se ignora, y filtrar por un usuario o una
+entidad que solo existe en otra organización devuelve una lista vacía, igual que un filtro
+sin coincidencias.
 
 Todos los parámetros son opcionales. Los filtros se combinan con «y» y los desconocidos se
 ignoran:
@@ -489,6 +613,88 @@ el binario de `mongod`, que queda en caché.
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
+
+## GitHub App y webhooks
+
+SBOM Radar se conecta con GitHub mediante una GitHub App, que avisa al servicio (webhook)
+de los `push` y las releases. En desarrollo usamos una app compartida, `sbom-radar-dev`,
+registrada en la organización SBOMRadar; la de producción será otra, con su propia clave y
+secreto, y se creará cuando haya un despliegue. El servicio todavía solo recibe los avisos:
+los verifica y los registra.
+
+### Registrar una app
+
+En <https://github.com/organizations/SBOMRadar/settings/apps/new>:
+
+| Campo | Valor |
+| --- | --- |
+| GitHub App name | Un nombre libre en todo GitHub |
+| Homepage URL | La URL del repositorio |
+| Webhook URL | Un canal nuevo de <https://smee.io/new> (en producción, la URL del servicio) |
+| Webhook secret | `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| Repository permissions → Contents | Read-only (incluye las releases) |
+| Subscribe to events | Push y Release |
+| Where can this app be installed? | Only on this account |
+
+Después, en la página de la app: apunta el **App ID**, pulsa **Generate a private key** (se
+descarga un `.pem`) y en **Install App** instálala en la organización, solo en
+`demo-repository` para las pruebas.
+
+### Configurar tu máquina
+
+Si la app ya existe, no la registres otra vez: pide el secreto y la URL del canal por un
+canal privado y genera tu propia clave privada (hay que ser owner de la organización o
+*app manager* de la app). Copia `.env.example` a `.env.local` y rellena `GITHUB_APP_ID`,
+`GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` y `SMEE_URL`. La clave va en una línea,
+con los saltos como `\n`; este comando la imprime así, con las comillas:
+
+```bash
+node -e "console.log(JSON.stringify(require('fs').readFileSync(process.argv[1],'utf8')))" ruta/a/la-clave.pem
+```
+
+El `.pem`, el secreto y la URL del canal no se suben al repositorio ni se publican: con la
+URL cualquiera puede leer los avisos.
+
+### Recibir avisos en local
+
+GitHub no puede llamar a `localhost`, así que [smee.io](https://smee.io) recibe los avisos y
+`smee-client` los reenvía a tu máquina. En dos terminales:
+
+```bash
+npm run dev
+npm run webhooks
+```
+
+Para probarlo, haz un `push` a `demo-repository`: `npm run webhooks` muestra
+`POST …/api/v1/webhooks/github - 202` y `npm run dev` escribe `GitHub webhook received`.
+Para repetir un aviso sin tocar el repositorio, usa *Redeliver* en la pestaña *Advanced* de
+la app. Como el canal es compartido, también verás los avisos que provoque la otra persona.
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant S as smee.io
+  participant C as npm run webhooks
+  participant W as /api/v1/webhooks/github
+  G->>S: aviso firmado (X-Hub-Signature-256)
+  S-->>C: lo entrega por una conexión abierta
+  C->>W: POST con las mismas cabeceras
+  alt cuerpo de más de 25 MB
+    W-->>C: 413
+  else firma ausente o incorrecta
+    W-->>C: 401
+  else firma válida
+    W->>W: registra evento, entrega, acción y repositorio
+    W-->>C: 202
+  end
+```
+
+En producción no hay smee: GitHub llama directamente al servicio.
+
+Si un aviso responde 401, comprueba que `GITHUB_WEBHOOK_SECRET` es el mismo que el de la
+app; si responde 500, que la variable está en `.env.local`. `smee-client` vuelve a
+serializar el JSON antes de reenviarlo, así que un 401 con el secreto correcto podría venir
+de ahí.
 
 ## Docker
 
@@ -590,14 +796,12 @@ compose no tiene autenticación: es solo para desarrollo.
 El servicio queda en `http://localhost:3000`, publicado solo en `127.0.0.1` (no es accesible desde otras
 máquinas de la red, igual que MongoDB). Cambia el puerto con `APP_PORT` en el `.env`.
 
-### La clave pública del JWT en el `.env`
+### Las claves de Identidad en docker compose
 
-`IDENTITY_JWT_PUBLIC_KEY` es un PEM de varias líneas. En el `.env` escríbelo en **una línea**,
-entre comillas dobles y con los saltos de línea como `\n`:
-
-```
-IDENTITY_JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nMIIB...\n-----END PUBLIC KEY-----"
-```
+Dentro del contenedor, `localhost` no llega a tu máquina, así que el compose sustituye
+`IDENTITY_JWKS_URL` por `http://host.docker.internal:8081/.well-known/jwks.json`; con
+`APP_IDENTITY_JWKS_URL` se apunta a otra. `IDENTITY_JWT_ISSUER` se toma del `.env` tal cual:
+es el valor que debe traer el token, no una dirección a la que se llame.
 
 ### Salud del contenedor
 
@@ -629,11 +833,16 @@ rellena los valores. Ningún secreto va en el código.
 
 | Variable                  | Qué es                                                                       |
 | ------------------------- | ---------------------------------------------------------------------------- |
-| `IDENTITY_JWT_PUBLIC_KEY` | Clave pública de Identidad en PEM (con los saltos de línea escritos como `\n`) |
-| `IDENTITY_JWT_ALGORITHM`  | Algoritmo de firma admitido; `RS256` por defecto. Solo se acepta ese         |
+| `IDENTITY_JWT_ISSUER`     | `iss` que deben traer los tokens; en local, `http://localhost:8080`           |
+| `IDENTITY_JWKS_URL`       | URL de las claves públicas de Identidad (JWKS)                               |
 | `MONGODB_URI`             | URL de conexión a MongoDB                                                    |
 | `MONGODB_DB`              | Nombre de la base de datos                                                   |
 | `MONGODB_TIMEOUT_MS`      | Espera máxima del driver; 2000 por defecto                                   |
 | `LOG_LEVEL`               | Nivel de logs; `info` por defecto                                            |
+| `GITHUB_APP_ID`           | Identificador de la GitHub App (lo usará G1)                                 |
+| `GITHUB_APP_PRIVATE_KEY`  | Clave privada de la app en PEM, con los saltos como `\n` (la usará G1)       |
+| `GITHUB_WEBHOOK_SECRET`   | Secreto con el que GitHub firma los avisos                                   |
+| `SMEE_URL`                | Solo en desarrollo: canal de smee.io que usa `npm run webhooks`              |
 | `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
 | `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
+| `APP_IDENTITY_JWKS_URL`   | Solo del compose: JWKS que usa el servicio; por defecto, el puerto 8081 de tu máquina |

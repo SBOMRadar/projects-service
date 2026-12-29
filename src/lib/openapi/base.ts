@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { AuditQuerySchema } from "@/services/audit-query";
-import { internalError, problemResponse, registry, successHeaders, unauthorized } from "./registry";
+import {
+  internalError,
+  problemResponse,
+  registry,
+  successHeaders,
+  unauthorized,
+  forbidden,
+  identityUnavailable,
+} from "./registry";
+import { PERMISSIONS } from "../permissions";
 
 /** Endpoints de la capacidad `base`: salud, métricas y el propio documento OpenAPI. */
 
@@ -103,7 +112,8 @@ registry.registerPath({
   path: "/api/v1/audit-log",
   summary: "Consulta el registro de auditoría",
   description:
-    "Registros de la organización del token, del más reciente al más antiguo. Los filtros se combinan con «y»; `from` y `to` son inclusivos y deben llevar zona horaria. Cualquier usuario autenticado de la organización puede consultarlo.",
+    "Registros de la organización del token, del más reciente al más antiguo. Los filtros se combinan con «y»; `from` y `to` son inclusivos y deben llevar zona horaria. " +
+    `Solo pueden consultarlo los roles ${PERMISSIONS["audit:read"].join(", ")}.`,
   tags: ["Auditoría"],
   request: { query: AuditQuerySchema },
   responses: {
@@ -114,6 +124,33 @@ registry.registerPath({
     },
     400: problemResponse("Algún parámetro no es válido; `errors` lista los campos"),
     401: unauthorized,
+    403: forbidden,
+    500: internalError,
+    503: identityUnavailable,
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/webhooks/github",
+  summary: "Recibe los avisos de la GitHub App",
+  description:
+    "No lleva JWT: se verifica la firma HMAC-SHA256 del cuerpo con el secreto del webhook. Los avisos se registran y todavía no se procesan.",
+  tags: ["Webhooks"],
+  security: [],
+  request: {
+    headers: z.object({
+      "X-Hub-Signature-256": z.string().describe("`sha256=` y el HMAC del cuerpo en hexadecimal"),
+      "X-GitHub-Event": z.string().optional(),
+      "X-GitHub-Delivery": z.string().optional(),
+    }),
+    body: { content: { "application/json": { schema: z.looseObject({}) } } },
+  },
+  responses: {
+    202: { description: "Aviso recibido", headers: successHeaders },
+    400: problemResponse("El cuerpo no es JSON"),
+    401: problemResponse("Falta la firma o no coincide"),
+    413: problemResponse("El cuerpo supera los 25 MB"),
     500: internalError,
   },
 });

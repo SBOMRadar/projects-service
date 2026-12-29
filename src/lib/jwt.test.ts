@@ -1,38 +1,24 @@
-import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type JWTPayload } from "jose";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { UnauthenticatedError } from "./errors";
-import { resetJwtConfig, verifyAccessToken } from "./jwt";
+import { exportSPKI, generateKeyPair, importJWK, type CryptoKey } from "jose";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { TEST_CLAIMS, createTestIdentity } from "../../tests/helpers/identity";
+import { ServiceUnavailableError, UnauthenticatedError } from "./errors";
+import { ROLES, verifyAccessToken } from "./jwt";
 
 const savedEnv = { ...process.env };
 const now = () => Math.floor(Date.now() / 1000);
 
-let privateKey: CryptoKey;
-let publicPem: string;
-
-async function sign(
-  claims: JWTPayload,
-  options: { key?: CryptoKey; alg?: string; exp?: number | null } = {},
-) {
-  const jwt = new SignJWT(claims).setProtectedHeader({ alg: options.alg ?? "RS256" });
-  if (options.exp !== null) jwt.setExpirationTime(options.exp ?? now() + 3600);
-  return jwt.sign(options.key ?? privateKey);
-}
-
-const valid = { sub: "user-1", org_id: "org-1", roles: ["admin"] };
+let identity: Awaited<ReturnType<typeof createTestIdentity>>;
 
 beforeAll(async () => {
-  const pair = await generateKeyPair("RS256", { extractable: true });
-  privateKey = pair.privateKey;
-  publicPem = await exportSPKI(pair.publicKey);
+  identity = await createTestIdentity();
 });
 
 beforeEach(() => {
-  process.env.IDENTITY_JWT_PUBLIC_KEY = publicPem;
-  process.env.IDENTITY_JWT_ALGORITHM = "RS256";
-  resetJwtConfig();
+  identity.install();
 });
 
 afterAll(() => {
+  vi.unstubAllGlobals();
   process.env = savedEnv;
 });
 
@@ -44,40 +30,23 @@ async function expectUnauthenticated(token: string) {
 }
 
 describe("verifyAccessToken", () => {
-  it("devuelve el usuario de un token válido", async () => {
-    expect(await verifyAccessToken(await sign(valid))).toEqual({
-      userId: "user-1",
-      orgId: "org-1",
-      roles: ["admin"],
-    });
-  });
+  it.each(ROLES)("devuelve el usuario de un token válido con rol %s", async (role) => {
+    const token = await identity.sign({ ...TEST_CLAIMS, org_role: role });
 
-  it("acepta la clave pública escrita en una línea con \\n literales", async () => {
-    process.env.IDENTITY_JWT_PUBLIC_KEY = publicPem.trim().replace(/\n/g, "\\n");
-    resetJwtConfig();
-
-    expect((await verifyAccessToken(await sign(valid))).userId).toBe("user-1");
-  });
-
-  it("devuelve roles vacíos si faltan o no son una lista de textos", async () => {
-    const without = await verifyAccessToken(await sign({ sub: "u", org_id: "o" }));
-    const invalid = await verifyAccessToken(await sign({ sub: "u", org_id: "o", roles: [1, 2] }));
-
-    expect(without.roles).toEqual([]);
-    expect(invalid.roles).toEqual([]);
+    expect(await verifyAccessToken(token)).toEqual({ userId: "user-1", orgId: "org-1", role });
   });
 
   it("rechaza un token caducado", async () => {
-    await expectUnauthenticated(await sign(valid, { exp: now() - 60 }));
+    await expectUnauthenticated(await identity.sign(TEST_CLAIMS, { exp: now() - 60 }));
   });
 
   it("rechaza un token sin fecha de caducidad", async () => {
-    await expectUnauthenticated(await sign(valid, { exp: null }));
+    await expectUnauthenticated(await identity.sign(TEST_CLAIMS, { exp: null }));
   });
 
   it("rechaza un token firmado con otra clave", async () => {
     const other = await generateKeyPair("RS256");
-    await expectUnauthenticated(await sign(valid, { key: other.privateKey }));
+    await expectUnauthenticated(await identity.sign(TEST_CLAIMS, { key: other.privateKey }));
   });
 
   it("rechaza un token mal formado", async () => {
@@ -86,66 +55,68 @@ describe("verifyAccessToken", () => {
 
   it("rechaza un token sin firma (alg: none)", async () => {
     const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const token = `${b64({ alg: "none", typ: "JWT" })}.${b64({ ...valid, exp: now() + 3600 })}.`;
+    const token = `${b64({ alg: "none", typ: "JWT" })}.${b64({ ...TEST_CLAIMS, exp: now() + 3600 })}.`;
 
     await expectUnauthenticated(token);
   });
 
   it("rechaza la confusión de algoritmo (HS256 firmado con la clave pública)", async () => {
-    const secret = new TextEncoder().encode(publicPem);
-    const token = await new SignJWT(valid)
-      .setProtectedHeader({ alg: "HS256" })
-      .setExpirationTime(now() + 3600)
-      .sign(secret);
+    const publicKey = (await importJWK(identity.jwk, "RS256", { extractable: true })) as CryptoKey;
+    const key = new TextEncoder().encode(await exportSPKI(publicKey));
 
-    await expectUnauthenticated(token);
+    await expectUnauthenticated(await identity.sign(TEST_CLAIMS, { key, alg: "HS256" }));
   });
 
-  it("rechaza un token sin sub", async () => {
-    await expectUnauthenticated(await sign({ org_id: "org-1" }));
+  it("rechaza otro algoritmo aunque la firma sea correcta", async () => {
+    const other = await generateKeyPair("ES256");
+    await expectUnauthenticated(
+      await identity.sign(TEST_CLAIMS, { key: other.privateKey, alg: "ES256" }),
+    );
   });
 
-  it("rechaza un token sin org_id", async () => {
-    await expectUnauthenticated(await sign({ sub: "user-1" }));
+  it.each([
+    ["sin kid", { kid: null }],
+    ["con un kid que Identidad no publica", { kid: "otra" }],
+    ["sin iss", { iss: null }],
+    ["con otro iss", { iss: "http://impostor.test" }],
+    ["sin aud", { aud: null }],
+    ["dirigido a otro servicio", { aud: "identity-service" }],
+  ])("rechaza un token %s", async (_name, options) => {
+    await expectUnauthenticated(await identity.sign(TEST_CLAIMS, options));
   });
 
-  it("solo acepta el algoritmo configurado", async () => {
-    const ec = await generateKeyPair("ES256", { extractable: true });
-    process.env.IDENTITY_JWT_PUBLIC_KEY = await exportSPKI(ec.publicKey);
-    process.env.IDENTITY_JWT_ALGORITHM = "ES256";
-    resetJwtConfig();
-
-    expect(
-      (await verifyAccessToken(await sign(valid, { key: ec.privateKey, alg: "ES256" }))).userId,
-    ).toBe("user-1");
-    await expectUnauthenticated(await sign(valid)); // RS256 con la clave RSA anterior
+  it.each([
+    ["sin sub", { org: "org-1", org_role: "OWNER" }],
+    ["sin org", { sub: "user-1", org_role: "OWNER" }],
+    ["con org_id en vez de org", { sub: "user-1", org_id: "org-1", org_role: "OWNER" }],
+    ["sin rol", { sub: "user-1", org: "org-1" }],
+    ["con un rol desconocido", { ...TEST_CLAIMS, org_role: "GUEST" }],
+    ["con el rol en una lista", { ...TEST_CLAIMS, org_role: ["OWNER"] }],
+  ])("rechaza un token %s", async (_name, claims) => {
+    await expectUnauthenticated(await identity.sign(claims));
   });
 });
 
-describe("configuración incorrecta del servicio", () => {
-  it("falta la clave pública: error normal, no un 401", async () => {
-    delete process.env.IDENTITY_JWT_PUBLIC_KEY;
-    resetJwtConfig();
+describe("fallos que no son del token", () => {
+  it("sin las claves de Identidad es un 503, no un 401", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
 
-    const error = await verifyAccessToken(await sign(valid)).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(UnauthenticatedError);
+    await expect(verifyAccessToken(await identity.sign())).rejects.toBeInstanceOf(
+      ServiceUnavailableError,
+    );
   });
 
-  it("clave pública inválida: error normal, no un 401", async () => {
-    process.env.IDENTITY_JWT_PUBLIC_KEY = "esto no es un PEM";
-    resetJwtConfig();
+  it.each(["IDENTITY_JWT_ISSUER", "IDENTITY_JWKS_URL"])(
+    "sin %s: error normal, no un 401",
+    async (name) => {
+      delete process.env[name];
 
-    const error = await verifyAccessToken(await sign(valid)).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(UnauthenticatedError);
-  });
-
-  it("un fallo de configuración no se queda en caché", async () => {
-    delete process.env.IDENTITY_JWT_PUBLIC_KEY;
-    await verifyAccessToken("x").catch(() => undefined);
-
-    process.env.IDENTITY_JWT_PUBLIC_KEY = publicPem;
-    expect((await verifyAccessToken(await sign(valid))).userId).toBe("user-1");
-  });
+      const error = await verifyAccessToken(await identity.sign()).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(UnauthenticatedError);
+      expect((error as Error).message).toContain(name);
+    },
+  );
 });
