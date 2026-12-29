@@ -108,8 +108,15 @@ export class GatewayTimeoutError extends UpstreamError {
 
 /** No se puede llamar al servicio externo por ahora (límite de peticiones o circuito abierto). */
 export class UpstreamUnavailableError extends UpstreamError {
-  constructor(service: string, cause?: unknown, headers: Record<string, string> = {}) {
+  constructor(
+    service: string,
+    cause?: unknown,
+    /** Segundos que pide esperar el servicio; se reenvían en la cabecera `Retry-After`. */
+    readonly retryAfterSeconds?: number,
+  ) {
     const detail = `The ${service} service is temporarily unavailable.`;
+    const headers: Record<string, string> = {};
+    if (retryAfterSeconds !== undefined) headers["Retry-After"] = String(retryAfterSeconds);
     super(service, 503, "Service Unavailable", detail, cause, headers);
   }
 }

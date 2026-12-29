@@ -316,7 +316,7 @@ Toda llamada a GitHub, GitLab o Identidad pasa por un cliente de
 ```ts
 import { createHttpClient } from "@/infrastructure/http/client";
 
-const github = createHttpClient("github"); // 5 s y 2 reintentos; { timeoutMs, retries }
+const github = createHttpClient("github"); // 5 s y 2 reintentos; { timeoutMs, retries, ... }
 
 const response = await github.fetch("https://api.github.com/repos/org/repo");
 if (response.status === 404) throw new NotFoundError();
@@ -344,8 +344,13 @@ duplicar nada lo declara:
 await github.fetch(url, { method: "POST", body, safeToRetry: true });
 ```
 
-Con los valores por defecto, una llamada puede tardar unos 16 s antes de fallar. Si quien
+Con los valores por defecto, una llamada puede tardar unos 16 s antes de fallar (35 s con 429). Si quien
 llama cancela durante una espera, esta termina y no se hace el siguiente intento.
+
+**Límite de peticiones (429).** Si la respuesta trae `Retry-After` (segundos o fecha) y no
+pasa de 10 s (`maxRetryAfterMs`), se espera justo eso y se reintenta, dentro del mismo número
+de reintentos y solo en las llamadas que se pueden repetir. Si pide más, falta la cabecera o
+no se entiende, se falla al momento. El 503 reenvía `Retry-After` cuando se conoce.
 
 ## Métricas
 

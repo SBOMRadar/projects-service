@@ -3,6 +3,15 @@ import { BadGatewayError, GatewayTimeoutError, UpstreamUnavailableError } from "
 /** Estados cuya respuesta no puede llevar cuerpo. */
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
+/** `Retry-After` en segundos, venga como número o como fecha HTTP. */
+function retryAfterSeconds(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  if (/^\d+$/.test(value)) return Number(value);
+  // `Date.parse` admite casi cualquier cosa: solo se le pasan fechas HTTP.
+  const date = /^[A-Za-z]{3}, .+ GMT$/.test(value) ? Date.parse(value) : NaN;
+  return Number.isNaN(date) ? undefined : Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
+
 export interface AttemptOptions {
   service: string;
   timeoutMs: number;
@@ -35,7 +44,10 @@ export async function attempt(
 
   const cause = new Error(`${service} responded with ${response.status}`);
   if (response.status >= 500) throw new BadGatewayError(service, cause);
-  if (response.status === 429) throw new UpstreamUnavailableError(service, cause);
+  if (response.status === 429) {
+    const seconds = retryAfterSeconds(response.headers.get("Retry-After"));
+    throw new UpstreamUnavailableError(service, cause, seconds);
+  }
 
   return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, {
     status: response.status,

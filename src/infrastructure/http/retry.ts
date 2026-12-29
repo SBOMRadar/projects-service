@@ -1,10 +1,12 @@
-import { BadGatewayError, GatewayTimeoutError } from "@/lib/errors";
+import { BadGatewayError, GatewayTimeoutError, UpstreamUnavailableError } from "@/lib/errors";
 
 /** Espera antes del primer reintento; se duplica en cada uno de los siguientes. */
 const BASE_DELAY_MS = 500;
 
 export interface RetryOptions {
   retries: number;
+  /** Espera máxima que se acepta de un `Retry-After`. */
+  maxRetryAfterMs: number;
   /** Señal de quien llama: si cancela, no se hacen más intentos. */
   signal?: AbortSignal | null;
 }
@@ -15,19 +17,33 @@ function delayMs(retry: number): number {
   return max * (0.5 + Math.random() * 0.5);
 }
 
-/** Repite la operación mientras falle por red, por tiempo o con un 5xx. */
+/** Cuánto esperar antes de repetir tras este error; `undefined` si no hay que repetir. */
+function waitMs(error: unknown, retry: number, maxRetryAfterMs: number): number | undefined {
+  if (error instanceof BadGatewayError || error instanceof GatewayTimeoutError) {
+    return delayMs(retry);
+  }
+  // Un 429 solo se repite si dice cuánto esperar, y no es demasiado.
+  if (error instanceof UpstreamUnavailableError && error.retryAfterSeconds !== undefined) {
+    const ms = error.retryAfterSeconds * 1000;
+    return ms <= maxRetryAfterMs ? ms : undefined;
+  }
+  return undefined;
+}
+
+/** Repite la operación ante un fallo pasajero o un límite de peticiones con espera corta. */
 export async function withRetries<T>(
   operation: () => Promise<T>,
-  { retries, signal }: RetryOptions,
+  { retries, maxRetryAfterMs, signal }: RetryOptions,
 ): Promise<T> {
   for (let retry = 1; ; retry++) {
+    let wait: number | undefined;
     try {
       return await operation();
     } catch (error) {
-      const transient = error instanceof BadGatewayError || error instanceof GatewayTimeoutError;
-      if (!transient || retry > retries) throw error;
+      wait = retry > retries ? undefined : waitMs(error, retry, maxRetryAfterMs);
+      if (wait === undefined) throw error;
     }
-    await new Promise((resolve) => setTimeout(resolve, delayMs(retry)));
+    await new Promise((resolve) => setTimeout(resolve, wait));
     signal?.throwIfAborted();
   }
 }

@@ -13,7 +13,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 - [x] 1.2 Añadir los reintentos: `GET`, `HEAD` y `safeToRetry`, ante red, timeout y 5xx, con
       espera exponencial y jitter; 5 s y 2 reintentos por defecto. Tests con reloj falso de los
       escenarios de reintentos. Documentarlo en `base.md`.
-- [ ] 1.3 Tratar el 429: `Retry-After` en segundos o fecha, tope de 10 s configurable, y 503 sin
+- [x] 1.3 Tratar el 429: `Retry-After` en segundos o fecha, tope de 10 s configurable, y 503 sin
       reintento si lo supera (con `Retry-After`) o si falta la cabecera. Tests de los tres
       escenarios. Documentarlo en `base.md`.
 - [ ] 1.4 Añadir el circuito por servicio: ventana de 60 s, más del 50 % con al menos 5
