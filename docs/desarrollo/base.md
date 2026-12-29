@@ -148,6 +148,65 @@ Las variables de entorno de la autenticación están en el apartado «Variables 
 El contrato del token (`sub` = id del usuario, `org_id`, `roles`, `exp` obligatorio) es
 provisional hasta acordarlo con Identidad y está aislado en `src/lib/jwt.ts`.
 
+### Claves de Identidad (JWKS)
+
+`src/lib/identity-keys.ts` obtiene las claves públicas de Identidad del JWKS
+(`IDENTITY_JWKS_URL`) y entrega a `jwtVerify` la que corresponde al `kid` del token.
+**La validación del token todavía no lo usa:** sigue con la clave PEM hasta que se adapte
+`jwt.ts` al [contrato](../contratos/identidad.md).
+
+- Las claves se guardan en memoria. Se vuelven a pedir al validar un token si tienen más de
+  10 minutos o si su `kid` no está entre ellas; no hay temporizador.
+- Entre dos peticiones pasan al menos 30 segundos y cada una espera como mucho 5. Las
+  peticiones simultáneas comparten la llamada.
+- Si Identidad no responde (o responde algo que no es un JWKS), se conservan las claves
+  anteriores sin límite de tiempo. Sin la clave del token, la respuesta es 503.
+- Una clave que Identidad deja de publicar deja de valer en 10 minutos como mucho, salvo
+  que Identidad esté caída.
+- Todavía no hay reintentos ni circuit breaker: llegarán con el cliente HTTP de B6, que
+  sustituirá a `fetchJwks`.
+
+```mermaid
+flowchart TD
+  T[Token] --> K{"¿Trae kid?"}
+  K -- no --> E401[401]
+  K -- sí --> C{"¿kid en caché y claves<br/>de menos de 10 min?"}
+  C -- sí --> OK[Verificar la firma]
+  C -- no --> W{"¿Han pasado 30 s desde<br/>la última petición?"}
+  W -- sí --> F["Pedir el JWKS<br/>(si falla, se conservan las claves)"]
+  W -- no --> H
+  F --> H{"¿kid en caché?"}
+  H -- sí --> OK
+  H -- no --> L{"¿Falló la última petición?"}
+  L -- sí --> E503[503]
+  L -- no --> E401
+```
+
+Qué pasa cuando Identidad cae:
+
+```mermaid
+sequenceDiagram
+  participant A as API
+  participant C as identity-keys
+  participant I as Identidad
+  A->>C: token con kid 1
+  C->>I: GET JWKS
+  I-->>C: claves (kid 1)
+  C-->>A: clave 1
+  Note over I: Identidad cae
+  A->>C: token con kid 1, pasados 10 min
+  C->>I: GET JWKS
+  I--xC: sin respuesta
+  C-->>A: clave 1 (la de la caché)
+  A->>C: token con kid 2
+  C-->>A: 503
+  Note over I: Identidad vuelve
+  A->>C: token con kid 2, pasados 30 s
+  C->>I: GET JWKS
+  I-->>C: claves (kid 1 y 2)
+  C-->>A: clave 2
+```
+
 ## Devolver errores
 
 No construyas la respuesta de error a mano: lanza un error de aplicación y `withApi`

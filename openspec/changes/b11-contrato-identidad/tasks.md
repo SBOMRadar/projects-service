@@ -5,7 +5,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 1. Claves de Identidad
 
-- [ ] 1.1 Crear el módulo de claves: pide el JWKS y lo cachea (refresco a los 10 min o ante un
+- [x] 1.1 Crear el módulo de claves: pide el JWKS y lo cachea (refresco a los 10 min o ante un
       `kid` desconocido, 30 s entre peticiones, llamada compartida, 5 s de espera, claves
       anteriores si falla y 503 sin la clave). Tests con JWKS simulado de cada escenario de
       RNF-09. Documentar la caché en `docs/desarrollo/base.md`.
