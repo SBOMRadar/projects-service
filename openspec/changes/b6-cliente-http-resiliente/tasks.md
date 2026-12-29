@@ -22,7 +22,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 2. Visibilidad
 
-- [ ] 2.1 Registrar en el log los intentos fallidos, los reintentos y los cambios de estado,
+- [x] 2.1 Registrar en el log los intentos fallidos, los reintentos y los cambios de estado,
       con el id de correlación y sin cabeceras de autorización ni parámetros de la URL, y
       publicar en `/api/v1/metrics` las llamadas por resultado, los reintentos y el estado del
       circuito. Tests del contenido del log y de las métricas. Actualizar Logs y Métricas en

@@ -1,5 +1,6 @@
 import { attempt } from "./attempt";
 import { CircuitBreaker, type CircuitOptions } from "./circuit-breaker";
+import { observeAttempt, retrying } from "./observability";
 import { withRetries } from "./retry";
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -44,11 +45,13 @@ export function createHttpClient(service: string, options: HttpClientOptions = {
     fetch: (url, { safeToRetry = false, ...init } = {}) => {
       const repeatable = safeToRetry || READ_METHODS.has((init.method ?? "GET").toUpperCase());
       // El circuito va dentro de los reintentos: cada intento cuenta.
-      const once = () => breaker.run(() => attempt(url, init, { service, timeoutMs }));
+      const send = () => attempt(url, init, { service, timeoutMs });
+      const once = () => breaker.run(() => observeAttempt(service, send));
       return withRetries(once, {
         retries: repeatable ? retries : 0,
         maxRetryAfterMs,
         signal: init.signal,
+        onRetry: (retry, waitMs) => retrying(service, retry, waitMs),
       });
     },
   };

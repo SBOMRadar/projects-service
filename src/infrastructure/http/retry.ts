@@ -14,6 +14,8 @@ export interface RetryOptions {
   maxRetryAfterMs: number;
   /** Señal de quien llama: si cancela, no se hacen más intentos. */
   signal?: AbortSignal | null;
+  /** Se llama antes de cada espera. */
+  onRetry?: (retry: number, waitMs: number) => void;
 }
 
 /** Entre la mitad y el total de la espera, para que no reintenten todos a la vez. */
@@ -40,7 +42,7 @@ function waitMs(error: unknown, retry: number, maxRetryAfterMs: number): number 
 /** Repite la operación ante un fallo pasajero o un límite de peticiones con espera corta. */
 export async function withRetries<T>(
   operation: () => Promise<T>,
-  { retries, maxRetryAfterMs, signal }: RetryOptions,
+  { retries, maxRetryAfterMs, signal, onRetry }: RetryOptions,
 ): Promise<T> {
   for (let retry = 1; ; retry++) {
     let wait: number | undefined;
@@ -50,6 +52,7 @@ export async function withRetries<T>(
       wait = retry > retries ? undefined : waitMs(error, retry, maxRetryAfterMs);
       if (wait === undefined) throw error;
     }
+    onRetry?.(retry, wait);
     await new Promise((resolve) => setTimeout(resolve, wait));
     signal?.throwIfAborted();
   }

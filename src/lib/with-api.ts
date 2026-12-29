@@ -6,6 +6,7 @@ import { logger, type Logger } from "./logger";
 import { metrics, routeLabel } from "./metrics";
 import { hasPermission, type Permission } from "./permissions";
 import { toProblemResponse } from "./problem";
+import { runWithCorrelationId } from "./request-context";
 
 /** Segundo argumento que Next.js pasa a las rutas dinámicas (p. ej. `[id]`). */
 export interface RouteContext {
@@ -68,8 +69,11 @@ export function withApi(
   handler: ApiHandler | PublicApiHandler,
   options?: WithApiOptions | ProtectedApiOptions,
 ): WrappedHandler {
-  const wrapped: WrappedHandler = async (request, routeContext) => {
-    const correlationId = resolveCorrelationId(request.headers);
+  const handle = async (
+    correlationId: string,
+    request: Request,
+    routeContext?: RouteContext,
+  ): Promise<Response> => {
     const { pathname } = new URL(request.url);
     let log = logger.child({ correlationId });
     const startedAt = performance.now();
@@ -126,6 +130,11 @@ export function withApi(
       statusText: response.statusText,
       headers,
     });
+  };
+
+  const wrapped: WrappedHandler = (request, routeContext) => {
+    const correlationId = resolveCorrelationId(request.headers);
+    return runWithCorrelationId(correlationId, () => handle(correlationId, request, routeContext));
   };
 
   Object.defineProperty(wrapped, WITH_API, { value: true });

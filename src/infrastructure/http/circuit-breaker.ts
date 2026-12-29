@@ -4,6 +4,8 @@ import {
   GatewayTimeoutError,
   UpstreamUnavailableError,
 } from "@/lib/errors";
+import { metrics } from "@/lib/metrics";
+import { circuitChanged } from "./observability";
 
 export interface CircuitOptions {
   /** Proporción de fallos que hay que superar para abrir. */
@@ -55,6 +57,8 @@ export class CircuitBreaker {
     options: Partial<CircuitOptions> = {},
   ) {
     this.options = { ...DEFAULTS, ...options };
+    // Para que el servicio aparezca en las métricas antes de su primer cambio de estado.
+    if (!circuits.has(service)) metrics.upstreamCircuit.set({ service }, 0);
   }
 
   private get state(): CircuitState {
@@ -97,12 +101,19 @@ export class CircuitBreaker {
     }
     if (state.probing) throw new CircuitOpenError(this.service);
     state.probing = true;
+    circuitChanged(this.service, "half-open");
   }
 
   private endProbe(state: CircuitState, failed: boolean | undefined): void {
     state.probing = false;
-    if (failed === true) state.openedAt = Date.now();
-    if (failed === false) state.openedAt = undefined;
+    if (failed === false) {
+      state.openedAt = undefined;
+      circuitChanged(this.service, "closed");
+      return;
+    }
+    // Si la prueba se canceló, el circuito sigue como estaba.
+    if (failed) state.openedAt = Date.now();
+    circuitChanged(this.service, "open");
   }
 
   private record(state: CircuitState, failed: boolean): void {
@@ -119,6 +130,7 @@ export class CircuitBreaker {
       state.openedAt = now;
       // Al cerrarse se empieza de cero.
       state.outcomes = [];
+      circuitChanged(this.service, "open");
     }
   }
 }

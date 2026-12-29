@@ -1,4 +1,4 @@
-import { Counter, Histogram, Registry, collectDefaultMetrics } from "prom-client";
+import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from "prom-client";
 
 interface Metrics {
   registry: Registry;
@@ -6,7 +6,15 @@ interface Metrics {
   duration: Histogram<"route" | "method" | "status">;
   /** Registros de auditoría que no se guardaron (RNF-16). */
   auditFailures: Counter<"reason">;
+  /** Intentos contra servicios externos (RNF-15). */
+  upstreamAttempts: Counter<"service" | "outcome">;
+  upstreamRetries: Counter<"service">;
+  /** 0 cerrado, 1 a prueba, 2 abierto. */
+  upstreamCircuit: Gauge<"service">;
 }
+
+export type UpstreamOutcome = "ok" | "error" | "timeout" | "rate_limited";
+export type CircuitStateName = "closed" | "half-open" | "open";
 
 /** Por qué un registro de auditoría no se guardó. */
 export type AuditFailureReason = "write_error" | "invalid_action";
@@ -33,6 +41,24 @@ function createMetrics(): Metrics {
       name: "audit_record_failures_total",
       help: "Registros de auditoría que no se pudieron guardar",
       labelNames: ["reason"],
+      registers: [registry],
+    }),
+    upstreamAttempts: new Counter({
+      name: "upstream_attempts_total",
+      help: "Intentos contra servicios externos, por resultado",
+      labelNames: ["service", "outcome"],
+      registers: [registry],
+    }),
+    upstreamRetries: new Counter({
+      name: "upstream_retries_total",
+      help: "Reintentos contra servicios externos",
+      labelNames: ["service"],
+      registers: [registry],
+    }),
+    upstreamCircuit: new Gauge({
+      name: "upstream_circuit_state",
+      help: "Estado del circuito de cada servicio: 0 cerrado, 1 a prueba, 2 abierto",
+      labelNames: ["service"],
       registers: [registry],
     }),
   };

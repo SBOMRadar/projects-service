@@ -42,7 +42,9 @@ export async function attempt(
     throw new BadGatewayError(service, error);
   }
 
-  const cause = new Error(`${service} responded with ${response.status}`);
+  const cause = Object.assign(new Error(`${service} responded with ${response.status}`), {
+    status: response.status,
+  });
   if (response.status >= 500) throw new BadGatewayError(service, cause);
   if (response.status === 429) {
     const seconds = retryAfterSeconds(response.headers.get("Retry-After"));

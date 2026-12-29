@@ -387,6 +387,14 @@ Node (CPU, memoria, bucle de eventos).
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
 
+Las llamadas a servicios externos añaden, con la etiqueta `service`:
+
+| Métrica                   | Qué cuenta                                                  |
+| ------------------------- | ----------------------------------------------------------- |
+| `upstream_attempts_total` | Intentos por `outcome`: `ok`, `error`, `timeout`, `rate_limited` |
+| `upstream_retries_total`  | Reintentos                                                  |
+| `upstream_circuit_state`  | Estado del circuito: 0 cerrado, 1 a prueba, 2 abierto       |
+
 ## Documentar un endpoint (OpenAPI)
 
 El documento se sirve en `GET /api/v1/openapi.json` (público) y se genera con
@@ -674,6 +682,14 @@ el binario de `mongod`, que queda en caché.
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
+
+El código que no recibe `ctx` obtiene el id de correlación de la petición en curso con
+`currentCorrelationId()` (`@/lib/request-context`, sobre `AsyncLocalStorage`).
+
+El cliente de servicios externos escribe con el campo `service`: `warn` en cada intento
+fallido y al abrirse un circuito, `info` al pasar a prueba y al cerrarse, y `debug` en cada
+reintento. Nunca registra la URL, las cabeceras ni mensajes de error, solo el motivo (estado
+HTTP, código de red o tipo de error).
 
 ## GitHub App y webhooks
 
