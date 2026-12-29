@@ -167,14 +167,15 @@ Para los tests, `tests/helpers/identity.ts` simula a Identidad y firma tokens.
 
 - Las claves se guardan en memoria. Se vuelven a pedir al validar un token si tienen más de
   10 minutos o si su `kid` no está entre ellas; no hay temporizador.
-- Entre dos peticiones pasan al menos 30 segundos y cada una espera como mucho 5. Las
-  peticiones simultáneas comparten la llamada.
+- Entre dos peticiones pasan al menos 30 segundos. Las peticiones simultáneas comparten la
+  llamada.
+- Se hacen con el [cliente de servicios externos](#llamadas-a-servicios-externos), con 2 s
+  por intento y 1 reintento. Tiene circuit breaker, aunque con ese intervalo es raro que
+  llegue a abrirse.
 - Si Identidad no responde (o responde algo que no es un JWKS), se conservan las claves
   anteriores sin límite de tiempo. Sin la clave del token, la respuesta es 503.
 - Una clave que Identidad deja de publicar deja de valer en 10 minutos como mucho, salvo
   que Identidad esté caída.
-- Todavía no hay reintentos ni circuit breaker: llegarán con el cliente HTTP de B6, que
-  sustituirá a `fetchJwks`.
 
 ```mermaid
 flowchart TD
@@ -183,7 +184,7 @@ flowchart TD
   K -- sí --> C{"¿kid en caché y claves<br/>de menos de 10 min?"}
   C -- sí --> OK[Verificar la firma]
   C -- no --> W{"¿Han pasado 30 s desde<br/>la última petición?"}
-  W -- sí --> F["Pedir el JWKS<br/>(si falla, se conservan las claves)"]
+  W -- sí --> F["Pedir el JWKS: 2 s y 1 reintento<br/>(si falla, se conservan las claves)"]
   W -- no --> H
   F --> H{"¿kid en caché?"}
   H -- sí --> OK
@@ -297,7 +298,8 @@ flowchart LR
   S --> M["MethodNotAllowedError → 405 (+ Allow)"]
   S --> SU["ServiceUnavailableError → 503"]
   S --> PL["PayloadTooLargeError → 413"]
-  V & U & F & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
+  S --> UP["UpstreamError → 502, 504 o 503"]
+  V & U & F & N & M & SU & PL & UP & E500 --> PR["application/problem+json<br/>con correlationId"]
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
@@ -306,6 +308,66 @@ previsibles deben tener su propio error de aplicación para no acabar en un 500.
 
 Las respuestas de error usan `type: "about:blank"`; un catálogo común de tipos entre
 microservicios se plantea en la issue B9.
+
+## Llamadas a servicios externos
+
+Toda llamada a GitHub, GitLab o Identidad pasa por un cliente de
+`@/infrastructure/http/client` (RNF-08). Se crea una vez por servicio y se usa como `fetch`:
+
+```ts
+import { createHttpClient } from "@/infrastructure/http/client";
+
+const github = createHttpClient("github"); // 5 s y 2 reintentos; { timeoutMs, retries, ... }
+
+const response = await github.fetch("https://api.github.com/repos/org/repo");
+if (response.status === 404) throw new NotFoundError();
+```
+
+- El tiempo máximo cubre la respuesta entera. El cuerpo se lee dentro del intento, así que
+  la respuesta llega ya en memoria: no sirve para descargas grandes.
+- Las respuestas 2xx, 3xx y 4xx (salvo 429) se devuelven tal cual: quien llama las interpreta.
+- El resto se lanza como `UpstreamError`, que `withApi` convierte solo. El `detail` nombra el
+  servicio y nunca la URL, las credenciales ni la respuesta externa.
+- Si quien llama cancela con su propia `signal`, recibe su motivo, no un error del servicio.
+
+| Qué ha pasado                              | Error                      | Estado |
+| ------------------------------------------ | -------------------------- | ------ |
+| Respuesta 5xx o fallo de conexión          | `BadGatewayError`          | 502    |
+| Se agota el tiempo                         | `GatewayTimeoutError`      | 504    |
+| 429                                        | `UpstreamUnavailableError` | 503    |
+| Circuito abierto                           | `CircuitOpenError`         | 503    |
+
+**Reintentos.** Solo `GET` y `HEAD`, ante un fallo de conexión, un timeout o un 5xx: 2 por
+defecto. Antes de cada uno se espera entre la mitad y el total de 0,5 s y 1 s (el doble cada
+vez), para que las peticiones no reintenten a la vez. Una escritura que se pueda repetir sin
+duplicar nada lo declara:
+
+```ts
+await github.fetch(url, { method: "POST", body, safeToRetry: true });
+```
+
+Con los valores por defecto, una llamada puede tardar unos 16 s antes de fallar (35 s con 429). Si quien
+llama cancela durante una espera, esta termina y no se hace el siguiente intento.
+
+**Límite de peticiones (429).** Si la respuesta trae `Retry-After` (segundos o fecha) y no
+pasa de 10 s (`maxRetryAfterMs`), se espera justo eso y se reintenta, dentro del mismo número
+de reintentos y solo en las llamadas que se pueden repetir. Si pide más, falta la cabecera o
+no se entiende, se falla al momento. El 503 reenvía `Retry-After` cuando se conoce.
+
+**Circuit breaker.** Cada servicio tiene un circuito, compartido por sus clientes. Cuenta
+cada intento, reintentos incluidos, y son fallo los errores de conexión, los timeouts y los
+5xx; un 4xx o un 429 no. Abierto, no se llama al servicio: 503 con `Retry-After` y sin
+reintentos. Los umbrales se cambian con `{ circuit: { ... } }`. El estado está en memoria,
+así que cada instancia del servicio tiene el suyo.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Cerrado
+  Cerrado --> Abierto: más del 50 % de fallos en 60 s (mín. 5 intentos)
+  Abierto --> Prueba: llega una llamada pasados 30 s
+  Prueba --> Cerrado: el intento responde
+  Prueba --> Abierto: el intento falla
+```
 
 ## Métricas
 
@@ -325,6 +387,14 @@ Node (CPU, memoria, bucle de eventos).
 - El registro vive en `globalThis` (`src/lib/metrics.ts`): no lo crees en otro sitio.
 - `/api/v1/metrics` es público en la aplicación; el API Gateway no debe publicarlo al
   exterior.
+
+Las llamadas a servicios externos añaden, con la etiqueta `service`:
+
+| Métrica                   | Qué cuenta                                                  |
+| ------------------------- | ----------------------------------------------------------- |
+| `upstream_attempts_total` | Intentos por `outcome`: `ok`, `error`, `timeout`, `rate_limited` |
+| `upstream_retries_total`  | Reintentos                                                  |
+| `upstream_circuit_state`  | Estado del circuito: 0 cerrado, 1 a prueba, 2 abierto       |
 
 ## Documentar un endpoint (OpenAPI)
 
@@ -613,6 +683,14 @@ el binario de `mongod`, que queda en caché.
 Se escriben con `pino` en JSON por la salida estándar. El nivel se controla con la
 variable de entorno `LOG_LEVEL` (`info` por defecto; en los tests es `silent`). Dentro
 de un handler usa `ctx.log`; fuera de una petición, `logger` de `@/lib/logger`.
+
+El código que no recibe `ctx` obtiene el id de correlación de la petición en curso con
+`currentCorrelationId()` (`@/lib/request-context`, sobre `AsyncLocalStorage`).
+
+El cliente de servicios externos escribe con el campo `service`: `warn` en cada intento
+fallido y al abrirse un circuito, `info` al pasar a prueba y al cerrarse, y `debug` en cada
+reintento. Nunca registra la URL, las cabeceras ni mensajes de error, solo el motivo (estado
+HTTP, código de red o tipo de error).
 
 ## GitHub App y webhooks
 
