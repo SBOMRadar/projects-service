@@ -12,7 +12,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 2. Contrato del token
 
-- [ ] 2.1 Adaptar `jwt.ts` al contrato usando el módulo de claves: `RS256`, `kid`, `iss`,
+- [x] 2.1 Adaptar `jwt.ts` al contrato usando el módulo de claves: `RS256`, `kid`, `iss`,
       `aud`, `org`, `org_role`, y `AuthUser` con `role`. Sustituir las variables de la PEM por
       `IDENTITY_JWT_ISSUER` e `IDENTITY_JWKS_URL`. Actualizar los tests de `jwt`, auditoría y
       aislamiento con los escenarios de RNF-01. Actualizar `.env.example` (y la URL para

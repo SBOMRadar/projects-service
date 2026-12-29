@@ -15,7 +15,7 @@ vi.mock("./logger", () => ({ logger: { child: childLogger } }));
 vi.mock("./jwt", () => ({ verifyAccessToken }));
 
 const url = "http://localhost/api/v1/things/42";
-const user = { userId: "user-1", orgId: "org-1", roles: ["admin"] };
+const user = { userId: "user-1", orgId: "org-1", role: "ADMIN" as const };
 const withToken = { Authorization: "Bearer good.token.here" };
 const publicRoute = { public: true } as const;
 

@@ -5,8 +5,9 @@ Parte de los [acuerdos comunes](../proyecto/acuerdos-comunes-sbom-radar.pdf).
 
 **Estado: pendiente de cerrar. Los acuerdos comunes todavía admiten cambios.**
 
-El código aún no sigue este contrato: hoy valida el contrato provisional descrito en
-[base.md](../desarrollo/base.md). Los errores (#41) y los eventos (#4) se tratan aparte.
+El código ya valida el token de usuario según este contrato (ver
+[base.md](../desarrollo/base.md)); los permisos por rol todavía no se aplican. Los errores (#41)
+y los eventos (#4) se tratan aparte.
 
 ## Token de usuario
 
@@ -23,9 +24,9 @@ Comprobamos la firma, `iss`, `aud` y `exp`.
 | `exp` | Caducidad | Obligatorio |
 | `plan_holder`, `pricing_token` | Datos del plan | No se usan todavía (#26) |
 
-### Cambios respecto a lo que hay hoy
+### Cambios respecto al contrato provisional
 
-| Hoy | Con el contrato |
+| Antes | Con el contrato |
 | --- | --- |
 | `org_id` | `org` |
 | `roles`, una lista | `org_role`, un solo rol |

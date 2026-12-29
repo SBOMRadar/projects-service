@@ -1,22 +1,17 @@
-import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey } from "jose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMongo, getDb } from "@/infrastructure/mongo";
 import { ScopedRepository } from "@/infrastructure/scoped-repository";
-import { resetJwtConfig } from "@/lib/jwt";
+import { createTestIdentity } from "../../../../../tests/helpers/identity";
 import { AUDIT_COLLECTION, type AuditEntry } from "@/services/audit";
 import { DELETE, GET, PATCH, POST, PUT } from "./route";
 
 const savedEnv = { ...process.env };
 let server: MongoMemoryServer;
-let privateKey: CryptoKey;
+let identity: Awaited<ReturnType<typeof createTestIdentity>>;
 
 async function tokenFor(orgId: string) {
-  return new SignJWT({ org_id: orgId })
-    .setProtectedHeader({ alg: "RS256" })
-    .setSubject(`user-of-${orgId}`)
-    .setExpirationTime("1h")
-    .sign(privateKey);
+  return identity.sign({ sub: `user-of-${orgId}`, org: orgId, org_role: "OWNER" });
 }
 
 async function ask(query = "", org?: string) {
@@ -42,19 +37,17 @@ async function seed(orgId: string, entityId: string, createdAt: string, userId =
 
 beforeAll(async () => {
   server = await MongoMemoryServer.create();
-  const pair = await generateKeyPair("RS256", { extractable: true });
-  privateKey = pair.privateKey;
-  process.env.IDENTITY_JWT_PUBLIC_KEY = await exportSPKI(pair.publicKey);
-  process.env.IDENTITY_JWT_ALGORITHM = "RS256";
+  identity = await createTestIdentity();
+  identity.install();
   process.env.MONGODB_URI = server.getUri();
   process.env.MONGODB_DB = "audit-route";
   process.env.MONGODB_TIMEOUT_MS = "500";
-  resetJwtConfig();
 }, 60_000);
 
 afterAll(async () => {
   await closeMongo();
   await server.stop();
+  vi.unstubAllGlobals();
   process.env = savedEnv;
 });
 

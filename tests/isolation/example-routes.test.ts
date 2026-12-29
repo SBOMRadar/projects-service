@@ -1,11 +1,10 @@
-import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey } from "jose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMongo, getDb } from "@/infrastructure/mongo";
 import { NotFoundError } from "@/lib/errors";
-import { resetJwtConfig } from "@/lib/jwt";
 import { routeHandlers } from "@/lib/route-handlers";
 import { exampleRepository } from "../helpers/example-resource";
+import { createTestIdentity } from "../helpers/identity";
 
 /**
  * Rutas de ejemplo (solo para los tests) que usan toda la base de la API a la vez:
@@ -54,14 +53,10 @@ const item = routeHandlers({
 
 const savedEnv = { ...process.env };
 let server: MongoMemoryServer;
-let privateKey: CryptoKey;
+let identity: Awaited<ReturnType<typeof createTestIdentity>>;
 
 async function tokenFor(orgId: string, sub = `user-of-${orgId}`) {
-  return new SignJWT({ org_id: orgId })
-    .setProtectedHeader({ alg: "RS256" })
-    .setSubject(sub)
-    .setExpirationTime("1h")
-    .sign(privateKey);
+  return identity.sign({ sub, org: orgId, org_role: "OWNER" });
 }
 
 async function call(
@@ -91,19 +86,17 @@ async function createFor(org: string, title: string) {
 
 beforeAll(async () => {
   server = await MongoMemoryServer.create();
-  const pair = await generateKeyPair("RS256", { extractable: true });
-  privateKey = pair.privateKey;
-  process.env.IDENTITY_JWT_PUBLIC_KEY = await exportSPKI(pair.publicKey);
-  process.env.IDENTITY_JWT_ALGORITHM = "RS256";
+  identity = await createTestIdentity();
+  identity.install();
   process.env.MONGODB_URI = server.getUri();
   process.env.MONGODB_DB = "e2e";
   process.env.MONGODB_TIMEOUT_MS = "500";
-  resetJwtConfig();
 }, 60_000);
 
 afterAll(async () => {
   await closeMongo();
   await server.stop();
+  vi.unstubAllGlobals();
   process.env = savedEnv;
 });
 

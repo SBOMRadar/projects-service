@@ -16,7 +16,9 @@ const protectedRoute = routeHandlers(implemented);
 const publicRoute = routeHandlers(implemented, { public: true });
 
 beforeEach(() => {
-  verifyAccessToken.mockReset().mockResolvedValue({ userId: "u", orgId: "o", roles: [] });
+  verifyAccessToken
+    .mockReset()
+    .mockResolvedValue({ userId: "u", orgId: "o", role: "OWNER" as const });
 });
 
 describe("routeHandlers (ruta pública)", () => {
