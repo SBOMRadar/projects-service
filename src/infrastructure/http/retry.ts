@@ -1,4 +1,9 @@
-import { BadGatewayError, GatewayTimeoutError, UpstreamUnavailableError } from "@/lib/errors";
+import {
+  BadGatewayError,
+  CircuitOpenError,
+  GatewayTimeoutError,
+  UpstreamUnavailableError,
+} from "@/lib/errors";
 
 /** Espera antes del primer reintento; se duplica en cada uno de los siguientes. */
 const BASE_DELAY_MS = 500;
@@ -22,6 +27,8 @@ function waitMs(error: unknown, retry: number, maxRetryAfterMs: number): number 
   if (error instanceof BadGatewayError || error instanceof GatewayTimeoutError) {
     return delayMs(retry);
   }
+  // Con el circuito abierto no se insiste, por corta que sea la espera.
+  if (error instanceof CircuitOpenError) return undefined;
   // Un 429 solo se repite si dice cuánto esperar, y no es demasiado.
   if (error instanceof UpstreamUnavailableError && error.retryAfterSeconds !== undefined) {
     const ms = error.retryAfterSeconds * 1000;

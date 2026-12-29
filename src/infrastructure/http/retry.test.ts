@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BadGatewayError, GatewayTimeoutError, UpstreamUnavailableError } from "@/lib/errors";
+import { resetCircuits } from "./circuit-breaker";
 import { createHttpClient, type HttpClientOptions, type HttpRequestInit } from "./client";
 import { withRetries } from "./retry";
 
@@ -18,6 +19,7 @@ async function call(init?: HttpRequestInit, options?: HttpClientOptions) {
 }
 
 beforeEach(() => {
+  resetCircuits();
   vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
   vi.spyOn(Math, "random").mockReturnValue(1);
   vi.stubGlobal("fetch", fetchMock);

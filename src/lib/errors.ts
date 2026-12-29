@@ -120,3 +120,10 @@ export class UpstreamUnavailableError extends UpstreamError {
     super(service, 503, "Service Unavailable", detail, cause, headers);
   }
 }
+
+/** El circuito del servicio está abierto: no se le ha llamado. */
+export class CircuitOpenError extends UpstreamUnavailableError {
+  constructor(service: string, retryAfterSeconds?: number) {
+    super(service, new Error(`${service} circuit is open`), retryAfterSeconds);
+  }
+}

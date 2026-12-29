@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BadGatewayError, GatewayTimeoutError, UpstreamUnavailableError } from "@/lib/errors";
 import { toProblemResponse } from "@/lib/problem";
+import { resetCircuits } from "./circuit-breaker";
 import { createHttpClient } from "./client";
 
 const URL = "http://github.test/repos?access_token=secret-token";
@@ -26,7 +27,10 @@ async function hangBody(_url: unknown, init?: RequestInit): Promise<Response> {
 
 const call = (init?: RequestInit) => client.fetch(URL, init).catch((error: unknown) => error);
 
-beforeEach(() => vi.stubGlobal("fetch", fetchMock));
+beforeEach(() => {
+  resetCircuits();
+  vi.stubGlobal("fetch", fetchMock);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

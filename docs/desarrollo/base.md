@@ -334,6 +334,7 @@ if (response.status === 404) throw new NotFoundError();
 | Respuesta 5xx o fallo de conexión          | `BadGatewayError`          | 502    |
 | Se agota el tiempo                         | `GatewayTimeoutError`      | 504    |
 | 429                                        | `UpstreamUnavailableError` | 503    |
+| Circuito abierto                           | `CircuitOpenError`         | 503    |
 
 **Reintentos.** Solo `GET` y `HEAD`, ante un fallo de conexión, un timeout o un 5xx: 2 por
 defecto. Antes de cada uno se espera entre la mitad y el total de 0,5 s y 1 s (el doble cada
@@ -351,6 +352,21 @@ llama cancela durante una espera, esta termina y no se hace el siguiente intento
 pasa de 10 s (`maxRetryAfterMs`), se espera justo eso y se reintenta, dentro del mismo número
 de reintentos y solo en las llamadas que se pueden repetir. Si pide más, falta la cabecera o
 no se entiende, se falla al momento. El 503 reenvía `Retry-After` cuando se conoce.
+
+**Circuit breaker.** Cada servicio tiene un circuito, compartido por sus clientes. Cuenta
+cada intento, reintentos incluidos, y son fallo los errores de conexión, los timeouts y los
+5xx; un 4xx o un 429 no. Abierto, no se llama al servicio: 503 con `Retry-After` y sin
+reintentos. Los umbrales se cambian con `{ circuit: { ... } }`. El estado está en memoria,
+así que cada instancia del servicio tiene el suyo.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Cerrado
+  Cerrado --> Abierto: más del 50 % de fallos en 60 s (mín. 5 intentos)
+  Abierto --> Prueba: llega una llamada pasados 30 s
+  Prueba --> Cerrado: el intento responde
+  Prueba --> Abierto: el intento falla
+```
 
 ## Métricas
 

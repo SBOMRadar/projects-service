@@ -1,4 +1,5 @@
 import { attempt } from "./attempt";
+import { CircuitBreaker, type CircuitOptions } from "./circuit-breaker";
 import { withRetries } from "./retry";
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -14,6 +15,8 @@ export interface HttpClientOptions {
   retries?: number;
   /** Si un 429 pide esperar más que esto, no se reintenta. */
   maxRetryAfterMs?: number;
+  /** Umbrales del circuito del servicio. */
+  circuit?: Partial<CircuitOptions>;
 }
 
 export interface HttpRequestInit extends RequestInit {
@@ -35,11 +38,14 @@ export function createHttpClient(service: string, options: HttpClientOptions = {
     retries = DEFAULT_RETRIES,
     maxRetryAfterMs = DEFAULT_MAX_RETRY_AFTER_MS,
   } = options;
+  const breaker = new CircuitBreaker(service, options.circuit);
 
   return {
     fetch: (url, { safeToRetry = false, ...init } = {}) => {
       const repeatable = safeToRetry || READ_METHODS.has((init.method ?? "GET").toUpperCase());
-      return withRetries(() => attempt(url, init, { service, timeoutMs }), {
+      // El circuito va dentro de los reintentos: cada intento cuenta.
+      const once = () => breaker.run(() => attempt(url, init, { service, timeoutMs }));
+      return withRetries(once, {
         retries: repeatable ? retries : 0,
         maxRetryAfterMs,
         signal: init.signal,

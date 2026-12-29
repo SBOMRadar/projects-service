@@ -16,7 +16,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 - [x] 1.3 Tratar el 429: `Retry-After` en segundos o fecha, tope de 10 s configurable, y 503 sin
       reintento si lo supera (con `Retry-After`) o si falta la cabecera. Tests de los tres
       escenarios. Documentarlo en `base.md`.
-- [ ] 1.4 Añadir el circuito por servicio: ventana de 60 s, más del 50 % con al menos 5
+- [x] 1.4 Añadir el circuito por servicio: ventana de 60 s, más del 50 % con al menos 5
       intentos, 30 s abierto y un intento de prueba, con el estado en `globalThis`. Tests de
       cada escenario del circuito. Añadir a `base.md` su diagrama de estados.
 
