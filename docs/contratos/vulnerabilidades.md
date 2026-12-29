@@ -4,9 +4,10 @@ Contrato entre «Proyectos e ingesta» y «Vulnerabilidades» (issue #56).
 
 **Estado: propuesta nuestra, pendiente de acordar con el equipo de Vulnerabilidades.**
 
-Las rutas y los campos descritos aquí aún no están implementados. El bus, el formato común
-de los eventos (incluido el identificador de correlación, #4) y el catálogo de errores
-(#41) se acuerdan aparte, con todos los microservicios.
+Las rutas y los campos descritos aquí aún no están implementados. Parte de los
+[acuerdos comunes](../proyecto/acuerdos-comunes-sbom-radar.pdf), que todavía admiten cambios,
+y del [contrato con Identidad](identidad.md). El formato común de los eventos (incluido el
+identificador de correlación, #4) y el catálogo de errores (#41) se concretan aparte.
 
 ## Resumen
 
@@ -31,7 +32,7 @@ de los eventos (incluido el identificador de correlación, #4) y el catálogo de
 
 ### Ejemplo
 
-Respuesta ilustrativa de `GET /api/v1/versions/{versionId}/sbom` para una aplicación npm,
+Respuesta ilustrativa de la consulta del SBOM de una versión para una aplicación npm,
 reducida a tres componentes. Los campos que acompañan a cada componente dependerán de la
 herramienta que elijamos para generar el SBOM (S1, #7). Para comprobar componentes hace
 falta el `purl`, así que un componente sin él no se puede localizar con esa consulta.
@@ -93,13 +94,23 @@ falta el `purl`, así que un componente sin él no se puede localizar con esa co
 
 ## Autenticación
 
-- **Propuesta:** Identidad emite a Vulnerabilidades un JWT de servicio, que validamos como
-  el resto de tokens (RNF-01).
-- **Alternativa**, si Identidad no puede emitirlo: una API key compartida, guardada en
-  variables de entorno. Sería una excepción a RNF-01 y habría que dejarla escrita.
-- Con un token de servicio, la organización va en la cabecera `X-Org-Id`. El valor es el
-  `organizationId` que reciben en los eventos. A un usuario nunca se le acepta la
-  organización por cabecera.
+Las consultas son llamadas entre servicios, como fijan los acuerdos comunes:
+
+- Las rutas están en `/internal/v1/**`, solo para servicios: no se publican en el gateway.
+- Vulnerabilidades pide a Identidad un **token de servicio** (`client_credentials`, 5
+  minutos) con `POST /api/v1/auth/token` y lo manda en `Authorization: Bearer`. No se
+  reenvía el JWT del usuario.
+- El token debe ir dirigido a nosotros (`aud`, previsiblemente `projects-service`) y llevar
+  el `scope` de la consulta.
+- El token de servicio no lleva organización: **va en la ruta**. Su valor es el
+  `organizationId` que reciben en los eventos.
+
+Los `scope` que proponemos:
+
+| `scope` | Permite |
+| --- | --- |
+| `projects.sbom.read` | Consultar el SBOM de una versión y el del estado de trabajo. |
+| `projects.components.read` | Comprobar un componente. |
 
 ## Consultas
 
@@ -107,23 +118,24 @@ Los errores siguen RFC 9457:
 
 | Código | Cuándo |
 | --- | --- |
-| 401 | Falta el token o no es válido. |
-| 400 | Un servicio no envía `X-Org-Id`. |
-| 404 | El recurso no existe o es de otra organización. |
+| 401 | Falta el token, no es válido o no va dirigido a nosotros. |
+| 403 | El token no tiene el `scope` de la consulta. |
+| 404 | El recurso no existe o no es de la organización de la ruta. |
+| 503 | No podemos comprobar el token porque Identidad no responde. |
 
 ### SBOM de una versión
 
 ```http
-GET /api/v1/versions/{versionId}/sbom
+GET /internal/v1/organizations/{orgId}/versions/{versionId}/sbom
 ```
 
-Devuelve el documento CycloneDX tal cual. Es la misma ruta que usa la descarga para
-usuarios (RF-23).
+Devuelve el documento CycloneDX tal cual. La descarga para usuarios (RF-23) es otra ruta, en
+`/api/v1` y con el JWT del usuario.
 
 ### SBOM del estado de trabajo
 
 ```http
-GET /api/v1/sources/{sourceId}/working-state/sbom
+GET /internal/v1/organizations/{orgId}/sources/{sourceId}/working-state/sbom
 ```
 
 Devuelve el CycloneDX de la rama principal de la fuente. No es una versión y se sobrescribe
@@ -132,7 +144,7 @@ con cada actualización.
 ### Comprobar un componente
 
 ```http
-GET /api/v1/versions/{versionId}/components?purl=pkg:npm/lodash
+GET /internal/v1/organizations/{orgId}/versions/{versionId}/components?purl=pkg:npm/lodash
 ```
 
 El componente se identifica con su *package URL* **sin versión**. Respondemos con las
@@ -151,7 +163,9 @@ Si el componente no está, la respuesta es `200` con `present: false` y `version
 
 ## Eventos
 
-Se describen solo los datos de cada evento.
+Se publican en el exchange común `sbom-radar.events` en formato CloudEvents 1.0, como fijan
+los acuerdos comunes. Aquí se describen solo los datos de cada evento. Los `sbomUrl` apuntan
+a las rutas internas, así que para descargarlos hace falta el token de servicio.
 
 ### `version.created`
 
@@ -169,7 +183,7 @@ nombre anterior, `release.created`.
   "versionName": "v2.3.0",
   "createdAt": "2026-12-28T16:00:00Z",
   "generatedWithoutLockfile": false,
-  "sbomUrl": "https://<servicio>/api/v1/versions/{versionId}/sbom"
+  "sbomUrl": "https://<servicio>/internal/v1/organizations/{organizationId}/versions/{versionId}/sbom"
 }
 ```
 
@@ -191,7 +205,7 @@ expedientes**.
   "sourceName": "portal-web",
   "updatedAt": "2026-12-28T16:00:00Z",
   "generatedWithoutLockfile": false,
-  "sbomUrl": "https://<servicio>/api/v1/sources/{sourceId}/working-state/sbom"
+  "sbomUrl": "https://<servicio>/internal/v1/organizations/{organizationId}/sources/{sourceId}/working-state/sbom"
 }
 ```
 
@@ -261,5 +275,8 @@ servicio **no consume** `finding.detected` ni `finding.exploited`.
 
 - [ ] Acordar esta propuesta con Vulnerabilidades, incluida la consulta que necesita el
       frontend para el contador.
-- [ ] Confirmar con Identidad si puede emitir JWT de servicio (relacionado con #44).
-- [ ] Comunicar a Cumplimiento y Documentación el contenido de los eventos que comparten.
+- [ ] Que Identidad dé a Vulnerabilidades los `scope` propuestos, y confirmar nuestro `aud`.
+- [ ] Comunicar a Cumplimiento y Documentación el contenido de los eventos que comparten; si
+      descargan el SBOM del `sbomUrl`, necesitan `projects.sbom.read`.
+- [ ] Al implementar las consultas (#31 y #32), aceptar tokens de servicio y cambiar en la spec
+      `base` la regla de que la organización sale siempre del token (RNF-02).
