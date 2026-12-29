@@ -30,6 +30,6 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 3. Claves de Identidad
 
-- [ ] 3.1 Sustituir `fetchJwks` por el cliente (2 s, 1 reintento), manteniendo el 503 sin la
+- [x] 3.1 Sustituir `fetchJwks` por el cliente (2 s, 1 reintento), manteniendo el 503 sin la
       clave y el rechazo de redirecciones. Tests de RNF-09, incluido el fallo puntual que se
       resuelve al reintentar. Actualizar el apartado y el diagrama de las claves en `base.md`.

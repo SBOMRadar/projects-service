@@ -8,6 +8,7 @@ import {
   type JWK,
 } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetCircuits } from "@/infrastructure/http/circuit-breaker";
 import { ServiceUnavailableError } from "./errors";
 import { resetIdentityKeys, resolveIdentityKey } from "./identity-keys";
 
@@ -61,6 +62,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   process.env.IDENTITY_JWKS_URL = URL;
   resetIdentityKeys();
+  resetCircuits();
   publish(first);
 });
 
@@ -138,7 +140,8 @@ describe("Identidad caída", () => {
     await expect(verify(first)).rejects.toBeInstanceOf(ServiceUnavailableError);
     later(29 * SECOND);
     await expect(verify(first)).rejects.toBeInstanceOf(ServiceUnavailableError);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // El intento y su reintento, de una sola petición de claves.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("se recupera sin reiniciar", async () => {
@@ -163,19 +166,27 @@ describe("Identidad caída", () => {
     await expect(verify(second)).rejects.toBeInstanceOf(ServiceUnavailableError);
   });
 
-  it("deja de esperar a los 5 segundos", async () => {
-    const controller = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
-    fetchMock.mockImplementation(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-          controller.abort();
-        }),
-    );
+  it("espera 2 segundos por intento y reintenta una vez", async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => AbortSignal.abort(new Error("timeout")));
+    fetchMock.mockImplementation((_url, init) => Promise.reject(init?.signal?.reason));
 
     await expect(verify(first)).rejects.toBeInstanceOf(ServiceUnavailableError);
-    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(timeout.mock.calls).toEqual([[2000], [2000]]);
+  });
+
+  it("no falla si el reintento responde bien", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+    await expect(verify(first)).resolves.toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("no sigue redirecciones", async () => {
+    await verify(first);
+
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("error");
   });
 });
 

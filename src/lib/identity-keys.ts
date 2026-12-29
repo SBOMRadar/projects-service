@@ -1,4 +1,5 @@
 import { createLocalJWKSet, errors, type JSONWebKeySet, type JWTVerifyGetKey } from "jose";
+import { createHttpClient } from "@/infrastructure/http/client";
 import { requireEnv } from "./env";
 import { ServiceUnavailableError } from "./errors";
 import { logger } from "./logger";
@@ -7,7 +8,8 @@ import { logger } from "./logger";
 const MAX_AGE_MS = 10 * 60 * 1000;
 /** Espera mínima entre peticiones, para que los `kid` inventados no saturen a Identidad. */
 const MIN_INTERVAL_MS = 30 * 1000;
-const TIMEOUT_MS = 5000;
+/** Plazo y reintentos cortos: hay un usuario esperando a que se valide su token. */
+const identity = createHttpClient("identity", { timeoutMs: 2000, retries: 1 });
 
 interface KeySet {
   resolve: ReturnType<typeof createLocalJWKSet>;
@@ -28,12 +30,8 @@ export function resetIdentityKeys(): void {
   pending = undefined;
 }
 
-/** Única llamada a Identidad: es lo que sustituirá el cliente resiliente (B6). */
 async function fetchJwks(url: string): Promise<JSONWebKeySet> {
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    redirect: "error",
-  });
+  const response = await identity.fetch(url, { redirect: "error" });
   if (response.status !== 200) throw new Error(`JWKS request returned ${response.status}`);
   return (await response.json()) as JSONWebKeySet;
 }

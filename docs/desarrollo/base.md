@@ -167,14 +167,15 @@ Para los tests, `tests/helpers/identity.ts` simula a Identidad y firma tokens.
 
 - Las claves se guardan en memoria. Se vuelven a pedir al validar un token si tienen más de
   10 minutos o si su `kid` no está entre ellas; no hay temporizador.
-- Entre dos peticiones pasan al menos 30 segundos y cada una espera como mucho 5. Las
-  peticiones simultáneas comparten la llamada.
+- Entre dos peticiones pasan al menos 30 segundos. Las peticiones simultáneas comparten la
+  llamada.
+- Se hacen con el [cliente de servicios externos](#llamadas-a-servicios-externos), con 2 s
+  por intento y 1 reintento. Tiene circuit breaker, aunque con ese intervalo es raro que
+  llegue a abrirse.
 - Si Identidad no responde (o responde algo que no es un JWKS), se conservan las claves
   anteriores sin límite de tiempo. Sin la clave del token, la respuesta es 503.
 - Una clave que Identidad deja de publicar deja de valer en 10 minutos como mucho, salvo
   que Identidad esté caída.
-- Todavía no hay reintentos ni circuit breaker: llegarán con el cliente HTTP de B6, que
-  sustituirá a `fetchJwks`.
 
 ```mermaid
 flowchart TD
@@ -183,7 +184,7 @@ flowchart TD
   K -- sí --> C{"¿kid en caché y claves<br/>de menos de 10 min?"}
   C -- sí --> OK[Verificar la firma]
   C -- no --> W{"¿Han pasado 30 s desde<br/>la última petición?"}
-  W -- sí --> F["Pedir el JWKS<br/>(si falla, se conservan las claves)"]
+  W -- sí --> F["Pedir el JWKS: 2 s y 1 reintento<br/>(si falla, se conservan las claves)"]
   W -- no --> H
   F --> H{"¿kid en caché?"}
   H -- sí --> OK

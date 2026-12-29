@@ -110,7 +110,7 @@ Cuando una llamada saliente falla definitivamente, la respuesta SHALL ser `probl
 
 ### Requirement: RNF-15 Registro y métricas de las llamadas salientes
 
-El servicio SHALL escribir en el log cada intento fallido, cada reintento y cada cambio de estado de un circuito, con el id de correlación cuando haya una petición en curso y sin secretos. `/api/v1/metrics` SHALL publicar por servicio externo las llamadas por resultado, los reintentos y el estado del circuito.
+El servicio SHALL escribir en el log cada intento fallido, cada reintento y cada cambio de estado de un circuito, con el id de correlación cuando haya una petición en curso y sin secretos. `/api/v1/metrics` SHALL publicar por servicio externo los intentos por resultado, los reintentos y el estado del circuito.
 
 #### Scenario: Fallo registrado
 
