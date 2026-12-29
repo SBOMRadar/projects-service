@@ -2,7 +2,7 @@
 
 Contrato entre «Proyectos e ingesta» y «Vulnerabilidades» (issue #56).
 
-**Estado: propuesta nuestra, pendiente de acordar con el equipo de Vulnerabilidades.**
+**Estado: acordado con el equipo de Vulnerabilidades (29/12/2026).**
 
 Las rutas y los campos descritos aquí aún no están implementados. Parte de los
 [acuerdos comunes](../proyecto/acuerdos-comunes-sbom-radar.pdf), que todavía admiten cambios,
@@ -276,7 +276,7 @@ servicio **no consume** `finding.detected` ni `finding.exploited`.
 
 ## Pendiente
 
-- [ ] Acordar esta propuesta con Vulnerabilidades, incluida la consulta que necesita el
+- [x] Acordar esta propuesta con Vulnerabilidades, incluida la consulta que necesita el
       frontend para el contador.
 - [ ] Que Identidad dé a Vulnerabilidades los `scope` propuestos, y confirmar nuestro `aud`.
 - [ ] Comunicar a Cumplimiento y Documentación el contenido de los eventos que comparten; si
