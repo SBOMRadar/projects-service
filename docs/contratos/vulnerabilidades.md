@@ -191,6 +191,9 @@ nombre anterior, `release.created`.
 las versiones de los componentes pueden no ser exactas. Vale `null` si se subió un SBOM ya
 generado y no podemos saberlo.
 
+Se publica **después de guardar el SBOM**: cuando llega el evento, el `sbomUrl` ya funciona. Aun así,
+si la descarga responde 503 hay que reintentarla, y un 404 significa que la versión se ha borrado.
+
 ### `working_state.updated`
 
 Ha cambiado el estado de trabajo de una fuente. Es código sin publicar: **no debe abrir
