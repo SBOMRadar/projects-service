@@ -99,7 +99,7 @@ Los tokens de servicio se implementarán con las primeras rutas internas (#31 y 
 - [ ] Confirmar nuestro `client_id` exacto y que sea el `aud` de quienes nos llamen.
 - [ ] Cerrar los acuerdos comunes.
 - [x] Adaptar el código y la spec `base` con un change de OpenSpec.
-- [ ] Corregir el contrato con Vulnerabilidades (#56): rutas `/internal/v1` y la
-      organización en la ruta, en lugar de la cabecera `X-Org-Id`.
+- [x] Corregir el [contrato con Vulnerabilidades](vulnerabilidades.md) (#56): rutas
+      `/internal/v1` y la organización en la ruta, en lugar de la cabecera `X-Org-Id`.
 - [ ] Preguntar, al abordar el plan (#26), qué contienen `plan_holder` y `pricing_token` y
       cómo se registra el consumo.

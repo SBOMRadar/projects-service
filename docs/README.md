@@ -52,6 +52,7 @@ Qué compartimos con cada microservicio y qué esperamos de él. Un documento po
 
 | Documento | Qué contiene | Cuándo consultarlo |
 | --- | --- | --- |
+| [vulnerabilidades.md](contratos/vulnerabilidades.md) | Contrato con Vulnerabilidades (acordado): autenticación, consultas del SBOM y de componentes, y eventos. | Antes de implementar un evento o una consulta que use Vulnerabilidades. |
 | [identidad.md](contratos/identidad.md) | Contrato con Identidad (pendiente de cerrar): claims del JWT, permisos de cada rol, llamadas entre servicios y preguntas abiertas. | Antes de tocar la autenticación o de crear un endpoint con permisos. |
 | [cumplimiento.md](contratos/cumplimiento.md) | Contrato con Cumplimiento (pendiente de acordar): cómo sabemos qué versiones tienen expedientes abiertos. | Antes de implementar un borrado de proyectos, fuentes o versiones. |
 
