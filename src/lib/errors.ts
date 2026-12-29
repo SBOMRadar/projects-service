@@ -35,6 +35,12 @@ export class UnauthenticatedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(detail = "You do not have permission to perform this action.") {
+    super(403, "Forbidden", detail);
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(detail = "The requested resource was not found.") {
     super(404, "Not Found", detail);

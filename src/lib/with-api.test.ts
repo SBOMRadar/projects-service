@@ -15,7 +15,7 @@ vi.mock("./logger", () => ({ logger: { child: childLogger } }));
 vi.mock("./jwt", () => ({ verifyAccessToken }));
 
 const url = "http://localhost/api/v1/things/42";
-const user = { userId: "user-1", orgId: "org-1", roles: ["admin"] };
+const user = { userId: "user-1", orgId: "org-1", role: "ADMIN" as const };
 const withToken = { Authorization: "Bearer good.token.here" };
 const publicRoute = { public: true } as const;
 
@@ -264,5 +264,58 @@ describe("withApi (métricas)", () => {
       { err: failure },
       "Failed to record request metrics",
     );
+  });
+});
+
+describe("withApi (permisos)", () => {
+  const asRole = (role: string) => verifyAccessToken.mockResolvedValue({ ...user, role });
+
+  it("ejecuta el handler si el rol tiene el permiso", async () => {
+    const GET = withApi(() => Response.json({ ok: true }), { permission: "audit:read" });
+
+    const res = await GET(new Request(url, { headers: withToken }));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("403 problem+json genérico sin ejecutar el handler, y el motivo solo en el log", async () => {
+    asRole("VIEWER");
+    const handler = vi.fn(() => Response.json({}));
+    const GET = withApi(handler, { permission: "audit:read" });
+
+    const res = await GET(new Request(url, { headers: withToken }));
+    const text = await res.text();
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Content-Type")).toBe("application/problem+json");
+    expect(JSON.parse(text)).toMatchObject({
+      status: 403,
+      title: "Forbidden",
+      detail: "You do not have permission to perform this action.",
+    });
+    expect(text).not.toContain("audit:read");
+    expect(handler).not.toHaveBeenCalled();
+    expect(fakeLog.debug).toHaveBeenCalledWith(
+      { permission: "audit:read", role: "VIEWER" },
+      "Permission denied",
+    );
+    expect(fakeLog.error).not.toHaveBeenCalled();
+  });
+
+  it("sin permiso declarado vale cualquier rol", async () => {
+    asRole("VIEWER");
+    const GET = withApi(() => Response.json({ ok: true }));
+
+    const res = await GET(new Request(url, { headers: withToken }));
+
+    expect(res.status).toBe(200);
+  });
+
+  it("sin token responde 401, no 403", async () => {
+    const GET = withApi(() => Response.json({}), { permission: "audit:read" });
+
+    const res = await GET(new Request(url));
+
+    expect(res.status).toBe(401);
   });
 });

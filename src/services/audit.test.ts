@@ -23,7 +23,7 @@ let db: Db;
 const record = createAuditRecorder(["repository.linked", "repository.unlinked"], async () => db);
 
 const ctxOf = (orgId: string, userId = "user-1", correlationId = "corr-1"): AuditContext => ({
-  user: { userId, orgId, roles: [] },
+  user: { userId, orgId, role: "OWNER" as const },
   correlationId,
   log: pino({ level: "silent" }),
 });

@@ -31,6 +31,11 @@ services:
       # Dentro del contenedor `localhost` es el propio contenedor, y el .env apunta ahí para
       # `npm run dev`. Por defecto se usa el servicio `mongo`; con APP_MONGODB_URI, otra MongoDB.
       MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017}
+      # Lo mismo con el JWKS: por defecto, el simulador de Identidad que corre en tu máquina.
+      IDENTITY_JWKS_URL: ${APP_IDENTITY_JWKS_URL:-http://host.docker.internal:8081/.well-known/jwks.json}
+    # En Linux, `host.docker.internal` no existe si no se declara.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Solo accesible desde esta máquina, como MongoDB: la API no debe quedar expuesta en la red local.
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"

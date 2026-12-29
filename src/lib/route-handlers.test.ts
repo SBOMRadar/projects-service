@@ -16,7 +16,9 @@ const protectedRoute = routeHandlers(implemented);
 const publicRoute = routeHandlers(implemented, { public: true });
 
 beforeEach(() => {
-  verifyAccessToken.mockReset().mockResolvedValue({ userId: "u", orgId: "o", roles: [] });
+  verifyAccessToken
+    .mockReset()
+    .mockResolvedValue({ userId: "u", orgId: "o", role: "OWNER" as const });
 });
 
 describe("routeHandlers (ruta pública)", () => {
@@ -84,5 +86,26 @@ describe("routeHandlers (ruta protegida)", () => {
     expect(res.status).toBe(204);
     expect(res.headers.get("Allow")).toBe("GET, POST, HEAD, OPTIONS");
     expect(verifyAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("routeHandlers (permisos por método)", () => {
+  const route = routeHandlers(implemented, {
+    permissions: { POST: "audit:read", DELETE: "audit:read" },
+  });
+  const ask = (method: "GET" | "POST" | "DELETE") =>
+    route[method](new Request(url, { method, headers: withToken }));
+
+  beforeEach(() => {
+    verifyAccessToken.mockResolvedValue({ userId: "u", orgId: "o", role: "VIEWER" });
+  });
+
+  it("aplica el permiso solo al método que lo declara", async () => {
+    expect((await ask("GET")).status).toBe(200);
+    expect((await ask("POST")).status).toBe(403);
+  });
+
+  it("un método no implementado responde 405 aunque se le declare un permiso", async () => {
+    expect((await ask("DELETE")).status).toBe(405);
   });
 });

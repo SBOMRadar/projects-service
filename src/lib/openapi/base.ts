@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { AuditQuerySchema } from "@/services/audit-query";
-import { internalError, problemResponse, registry, successHeaders, unauthorized } from "./registry";
+import {
+  internalError,
+  problemResponse,
+  registry,
+  successHeaders,
+  unauthorized,
+  forbidden,
+  identityUnavailable,
+} from "./registry";
+import { PERMISSIONS } from "../permissions";
 
 /** Endpoints de la capacidad `base`: salud, métricas y el propio documento OpenAPI. */
 
@@ -103,7 +112,8 @@ registry.registerPath({
   path: "/api/v1/audit-log",
   summary: "Consulta el registro de auditoría",
   description:
-    "Registros de la organización del token, del más reciente al más antiguo. Los filtros se combinan con «y»; `from` y `to` son inclusivos y deben llevar zona horaria. Cualquier usuario autenticado de la organización puede consultarlo.",
+    "Registros de la organización del token, del más reciente al más antiguo. Los filtros se combinan con «y»; `from` y `to` son inclusivos y deben llevar zona horaria. " +
+    `Solo pueden consultarlo los roles ${PERMISSIONS["audit:read"].join(", ")}.`,
   tags: ["Auditoría"],
   request: { query: AuditQuerySchema },
   responses: {
@@ -114,7 +124,9 @@ registry.registerPath({
     },
     400: problemResponse("Algún parámetro no es válido; `errors` lista los campos"),
     401: unauthorized,
+    403: forbidden,
     500: internalError,
+    503: identityUnavailable,
   },
 });
 
