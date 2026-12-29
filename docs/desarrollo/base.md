@@ -316,7 +316,7 @@ Toda llamada a GitHub, GitLab o Identidad pasa por un cliente de
 ```ts
 import { createHttpClient } from "@/infrastructure/http/client";
 
-const github = createHttpClient("github"); // 5 s por intento; se cambia con { timeoutMs }
+const github = createHttpClient("github"); // 5 s y 2 reintentos; { timeoutMs, retries }
 
 const response = await github.fetch("https://api.github.com/repos/org/repo");
 if (response.status === 404) throw new NotFoundError();
@@ -334,6 +334,18 @@ if (response.status === 404) throw new NotFoundError();
 | Respuesta 5xx o fallo de conexión          | `BadGatewayError`          | 502    |
 | Se agota el tiempo                         | `GatewayTimeoutError`      | 504    |
 | 429                                        | `UpstreamUnavailableError` | 503    |
+
+**Reintentos.** Solo `GET` y `HEAD`, ante un fallo de conexión, un timeout o un 5xx: 2 por
+defecto. Antes de cada uno se espera entre la mitad y el total de 0,5 s y 1 s (el doble cada
+vez), para que las peticiones no reintenten a la vez. Una escritura que se pueda repetir sin
+duplicar nada lo declara:
+
+```ts
+await github.fetch(url, { method: "POST", body, safeToRetry: true });
+```
+
+Con los valores por defecto, una llamada puede tardar unos 16 s antes de fallar. Si quien
+llama cancela durante una espera, esta termina y no se hace el siguiente intento.
 
 ## Métricas
 

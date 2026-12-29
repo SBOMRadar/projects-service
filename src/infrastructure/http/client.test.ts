@@ -5,7 +5,7 @@ import { createHttpClient } from "./client";
 
 const URL = "http://github.test/repos?access_token=secret-token";
 const fetchMock = vi.fn<typeof fetch>();
-const client = createHttpClient("github", { timeoutMs: 20 });
+const client = createHttpClient("github", { timeoutMs: 20, retries: 0 });
 
 /** No responde nunca; como `fetch`, falla cuando se aborta la señal. */
 function hang(_url: unknown, init?: RequestInit): Promise<Response> {

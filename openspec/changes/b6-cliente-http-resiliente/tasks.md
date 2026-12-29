@@ -10,7 +10,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
       tal cual. Tests con `fetch` simulado de cada caso, incluido que el error no revela URL,
       credenciales ni cuerpo. Documentar el uso del cliente y sus errores en
       `docs/desarrollo/base.md`.
-- [ ] 1.2 Añadir los reintentos: `GET`, `HEAD` y `safeToRetry`, ante red, timeout y 5xx, con
+- [x] 1.2 Añadir los reintentos: `GET`, `HEAD` y `safeToRetry`, ante red, timeout y 5xx, con
       espera exponencial y jitter; 5 s y 2 reintentos por defecto. Tests con reloj falso de los
       escenarios de reintentos. Documentarlo en `base.md`.
 - [ ] 1.3 Tratar el 429: `Retry-After` en segundos o fecha, tope de 10 s configurable, y 503 sin
