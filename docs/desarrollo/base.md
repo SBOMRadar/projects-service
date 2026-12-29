@@ -238,6 +238,29 @@ export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
 - Para un permiso nuevo, añádelo a la tabla: TypeScript no deja declarar uno que no exista.
 - `HEAD` usa el permiso de `GET`.
 
+### Probar en local con la Identidad simulada
+
+Mientras no conectemos con Identidad, `npm run identity` la simula. Con las variables de
+`.env.example` en tu `.env.local`, en dos terminales:
+
+```bash
+npm run identity
+npm run dev
+```
+
+El simulador publica el JWKS en el puerto 8081 e imprime un token de cada rol para las
+organizaciones `org-a` y `org-b`, válido 8 horas. Úsalo en la cabecera:
+
+```bash
+curl -H "Authorization: Bearer <token>" http://localhost:3000/api/v1/audit-log
+```
+
+- Las claves se generan al arrancar y no se guardan: al reiniciarlo, los tokens anteriores
+  dejan de valer e imprime otros.
+- Si reinicias el simulador con el servicio en marcha, el primer token nuevo puede dar 401
+  durante los 30 segundos del intervalo mínimo entre peticiones de claves.
+- Las claves anteriores pueden seguir en la caché del servicio hasta 10 minutos.
+
 ## Devolver errores
 
 No construyas la respuesta de error a mano: lanza un error de aplicación y `withApi`

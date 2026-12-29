@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "webhooks": "node --env-file=.env.local scripts/webhooks.mjs",
+    "identity": "node scripts/identity.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

@@ -30,6 +30,6 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 4. Simulador de Identidad
 
-- [ ] 4.1 Crear el script y `npm run identity`: claves en memoria, JWKS en el puerto 8081 y un
+- [x] 4.1 Crear el script y `npm run identity`: claves en memoria, JWKS en el puerto 8081 y un
       token por rol. Test de que la API acepta sus tokens. Explicar en `base.md` cómo probar
       en local.
