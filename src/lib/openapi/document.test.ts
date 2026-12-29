@@ -45,6 +45,7 @@ describe("documento OpenAPI", () => {
     const audit = doc.paths?.[PROTECTED]?.get;
 
     expect(audit?.security).toBeUndefined(); // hereda el JWT exigido por defecto
+    expect(Object.keys(audit?.responses ?? {})).toEqual(expect.arrayContaining(["403", "503"]));
     for (const status of ["400", "401", "500"]) {
       expect(audit?.responses?.[status]).toMatchObject({
         content: {

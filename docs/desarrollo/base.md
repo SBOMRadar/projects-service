@@ -340,6 +340,8 @@ registry.registerPath({
   para describirla. No dupliques la forma de los datos a mano.
 - Por defecto una operación exige el JWT. Una ruta pública pone `security: []`.
 - Las respuestas de error usan `problemResponse(...)`, que referencia el esquema `Problem`.
+  Las comunes ya están en `registry.ts`: `unauthorized`, `internalError`, `forbidden` (rutas
+  con permiso) e `identityUnavailable` (503 de cualquier ruta protegida).
 - Un test (`tests/guard/openapi.test.ts`) falla si una ruta de `src/app/api` no está en el
   documento, o al revés. La ruta comodín de rutas desconocidas es la única excepción.
 
@@ -492,11 +494,11 @@ flowchart LR
 ### Consultar el registro
 
 `GET /api/v1/audit-log` devuelve el registro de auditoría de la organización del token,
-del más reciente al más antiguo y siempre paginado. La organización sale del token: una
-`orgId` en la URL se ignora, y filtrar por un usuario o una entidad que solo existe en otra
-organización devuelve una lista vacía, igual que un filtro sin coincidencias. De momento
-**cualquier usuario autenticado de la organización puede consultarlo**; se restringirá por
-rol cuando se acuerden los roles con Identidad.
+del más reciente al más antiguo y siempre paginado. Solo lo consultan los roles con el
+permiso `audit:read` (`OWNER`, `ADMIN` y `COMPLIANCE_OFFICER`); el resto recibe 403. La
+organización sale del token: una `orgId` en la URL se ignora, y filtrar por un usuario o una
+entidad que solo existe en otra organización devuelve una lista vacía, igual que un filtro
+sin coincidencias.
 
 Todos los parámetros son opcionales. Los filtros se combinan con «y» y los desconocidos se
 ignoran:

@@ -6,7 +6,8 @@ Parte de los [acuerdos comunes](../proyecto/acuerdos-comunes-sbom-radar.pdf).
 **Estado: pendiente de cerrar. Los acuerdos comunes todavía admiten cambios.**
 
 El código ya valida el token de usuario según este contrato (ver
-[base.md](../desarrollo/base.md)); los permisos por rol todavía no se aplican. Los errores (#41)
+[base.md](../desarrollo/base.md)); los permisos se aplican a medida que existen las rutas (hoy,
+consultar la auditoría). Los errores (#41)
 y los eventos (#4) se tratan aparte.
 
 ## Token de usuario
@@ -48,8 +49,6 @@ microservicio pueden hacer lo siguiente:
 | Borrar proyectos, fuentes o versiones | Sí | Sí | No | No | No |
 | Marcar el fin de soporte | Sí | Sí | Sí | No | No |
 | Consultar la auditoría | Sí | Sí | Sí | No | No |
-
-Hoy cualquier usuario autenticado de la organización puede consultar la auditoría.
 
 ## Llamadas entre servicios
 

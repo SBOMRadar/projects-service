@@ -10,13 +10,13 @@ const savedEnv = { ...process.env };
 let server: MongoMemoryServer;
 let identity: Awaited<ReturnType<typeof createTestIdentity>>;
 
-async function tokenFor(orgId: string) {
-  return identity.sign({ sub: `user-of-${orgId}`, org: orgId, org_role: "OWNER" });
+async function tokenFor(orgId: string, role = "OWNER") {
+  return identity.sign({ sub: `user-of-${orgId}`, org: orgId, org_role: role });
 }
 
-async function ask(query = "", org?: string) {
+async function ask(query = "", org?: string, role?: string) {
   const headers: Record<string, string> = {};
-  if (org) headers.Authorization = `Bearer ${await tokenFor(org)}`;
+  if (org) headers.Authorization = `Bearer ${await tokenFor(org, role)}`;
   return GET(new Request(`http://localhost/api/v1/audit-log${query}`, { headers }));
 }
 
@@ -96,6 +96,21 @@ describe("GET /api/v1/audit-log", () => {
     const body = await (await ask("?entityId=r1", "org-b")).json();
 
     expect(body).toMatchObject({ items: [], total: 0 });
+  });
+
+  it.each(["OWNER", "ADMIN", "COMPLIANCE_OFFICER"])("200 con el rol %s", async (role) => {
+    const res = await ask("", "org-a", role);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ total: 2 });
+  });
+
+  it.each(["DEVELOPER", "VIEWER"])("403 sin ningún registro con el rol %s", async (role) => {
+    const res = await ask("", "org-a", role);
+
+    expect(res.status).toBe(403);
+    expect(res.headers.get("Content-Type")).toBe("application/problem+json");
+    expect(await res.json()).not.toHaveProperty("items");
   });
 
   it("401 sin token", async () => {

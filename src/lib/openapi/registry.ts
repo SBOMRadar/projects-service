@@ -53,4 +53,8 @@ export function problemResponse(description: string) {
 export const successHeaders = correlationHeader;
 
 export const unauthorized = problemResponse("Falta el token, no es válido o ha caducado");
+export const forbidden = problemResponse("El rol del token no permite la operación");
+export const identityUnavailable = problemResponse(
+  "No se puede verificar el token porque Identidad no responde; se puede reintentar",
+);
 export const internalError = problemResponse("Error inesperado del servicio");
