@@ -5,7 +5,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 1. Cliente HTTP
 
-- [ ] 1.1 Crear `createHttpClient` en `src/infrastructure` con timeout por intento, lectura del
+- [x] 1.1 Crear `createHttpClient` en `src/infrastructure` con timeout por intento, lectura del
       cuerpo dentro del intento y errores 502, 504 y 503; los 4xx distintos de 429 se devuelven
       tal cual. Tests con `fetch` simulado de cada caso, incluido que el error no revela URL,
       credenciales ni cuerpo. Documentar el uso del cliente y sus errores en

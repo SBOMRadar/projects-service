@@ -297,7 +297,8 @@ flowchart LR
   S --> M["MethodNotAllowedError → 405 (+ Allow)"]
   S --> SU["ServiceUnavailableError → 503"]
   S --> PL["PayloadTooLargeError → 413"]
-  V & U & F & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
+  S --> UP["UpstreamError → 502, 504 o 503"]
+  V & U & F & N & M & SU & PL & UP & E500 --> PR["application/problem+json<br/>con correlationId"]
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
@@ -306,6 +307,33 @@ previsibles deben tener su propio error de aplicación para no acabar en un 500.
 
 Las respuestas de error usan `type: "about:blank"`; un catálogo común de tipos entre
 microservicios se plantea en la issue B9.
+
+## Llamadas a servicios externos
+
+Toda llamada a GitHub, GitLab o Identidad pasa por un cliente de
+`@/infrastructure/http/client` (RNF-08). Se crea una vez por servicio y se usa como `fetch`:
+
+```ts
+import { createHttpClient } from "@/infrastructure/http/client";
+
+const github = createHttpClient("github"); // 5 s por intento; se cambia con { timeoutMs }
+
+const response = await github.fetch("https://api.github.com/repos/org/repo");
+if (response.status === 404) throw new NotFoundError();
+```
+
+- El tiempo máximo cubre la respuesta entera. El cuerpo se lee dentro del intento, así que
+  la respuesta llega ya en memoria: no sirve para descargas grandes.
+- Las respuestas 2xx, 3xx y 4xx (salvo 429) se devuelven tal cual: quien llama las interpreta.
+- El resto se lanza como `UpstreamError`, que `withApi` convierte solo. El `detail` nombra el
+  servicio y nunca la URL, las credenciales ni la respuesta externa.
+- Si quien llama cancela con su propia `signal`, recibe su motivo, no un error del servicio.
+
+| Qué ha pasado                              | Error                      | Estado |
+| ------------------------------------------ | -------------------------- | ------ |
+| Respuesta 5xx o fallo de conexión          | `BadGatewayError`          | 502    |
+| Se agota el tiempo                         | `GatewayTimeoutError`      | 504    |
+| 429                                        | `UpstreamUnavailableError` | 503    |
 
 ## Métricas
 

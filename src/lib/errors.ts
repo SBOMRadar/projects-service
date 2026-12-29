@@ -66,3 +66,50 @@ export class ServiceUnavailableError extends AppError {
     super(503, "Service Unavailable", detail);
   }
 }
+
+/**
+ * Fallo de una llamada a un servicio externo (RNF-19). El `detail` nombra el servicio y nada
+ * más: la URL, las credenciales y la respuesta externa nunca llegan al cliente. El motivo
+ * real va en `cause`.
+ */
+export abstract class UpstreamError extends AppError {
+  constructor(
+    readonly service: string,
+    status: number,
+    title: string,
+    detail: string,
+    cause?: unknown,
+    headers: Record<string, string> = {},
+  ) {
+    super(status, title, detail, headers);
+    this.cause = cause;
+  }
+}
+
+/** El servicio externo responde con un 5xx o no se puede conectar con él. */
+export class BadGatewayError extends UpstreamError {
+  constructor(service: string, cause?: unknown) {
+    super(service, 502, "Bad Gateway", `The ${service} service failed to respond.`, cause);
+  }
+}
+
+/** El servicio externo no responde a tiempo. */
+export class GatewayTimeoutError extends UpstreamError {
+  constructor(service: string, cause?: unknown) {
+    super(
+      service,
+      504,
+      "Gateway Timeout",
+      `The ${service} service did not respond in time.`,
+      cause,
+    );
+  }
+}
+
+/** No se puede llamar al servicio externo por ahora (límite de peticiones o circuito abierto). */
+export class UpstreamUnavailableError extends UpstreamError {
+  constructor(service: string, cause?: unknown, headers: Record<string, string> = {}) {
+    const detail = `The ${service} service is temporarily unavailable.`;
+    super(service, 503, "Service Unavailable", detail, cause, headers);
+  }
+}
