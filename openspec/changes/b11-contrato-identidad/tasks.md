@@ -21,7 +21,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 3. Permisos
 
-- [ ] 3.1 Añadir `ForbiddenError` (403), la tabla de permisos y la declaración por método en
+- [x] 3.1 Añadir `ForbiddenError` (403), la tabla de permisos y la declaración por método en
       `routeHandlers`, comprobada en `withApi`. Tests de permitido, denegado y sin permiso
       declarado. Documentarlo en `base.md`, con sus diagramas de errores y de la petición.
 - [ ] 3.2 Exigir `audit:read` en `GET /api/v1/audit-log` y documentar el 403 y el 503 en

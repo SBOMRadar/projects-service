@@ -98,7 +98,12 @@ sequenceDiagram
   else ruta protegida
     W->>A: authenticate(request)
     A-->>W: user (userId, orgId, role)
-    W->>H: handler(request, ctx con user)
+    alt el rol no tiene el permiso del método
+      W->>P: ForbiddenError (403)
+      P-->>W: problem+json
+    else tiene permiso, o el método no pide ninguno
+      W->>H: handler(request, ctx con user)
+    end
   end
   alt error
     H-->>W: lanza un error
@@ -212,6 +217,27 @@ sequenceDiagram
   C-->>A: clave 2
 ```
 
+### Permisos por rol
+
+La tabla de `src/lib/permissions.ts` dice qué roles tiene cada permiso; hoy solo
+`audit:read` (`OWNER`, `ADMIN` y `COMPLIANCE_OFFICER`). La ruta declara el permiso de cada
+método y `withApi` lo comprueba después de autenticar y antes del handler:
+
+```ts
+export const { GET, POST, PUT, PATCH, DELETE, OPTIONS } = routeHandlers(
+  { GET: listThings, DELETE: deleteThing },
+  { permissions: { DELETE: "thing:delete" } },
+);
+```
+
+- **Un método sin permiso declarado admite cualquier rol**, también `VIEWER`. Al añadir un
+  `POST`, `PUT`, `PATCH` o `DELETE`, mira el
+  [cuadro de roles](../contratos/identidad.md#roles) y declara el suyo.
+- Sin permiso, la respuesta es 403 con un mensaje genérico; qué permiso faltaba solo se
+  escribe en el log a nivel `debug`.
+- Para un permiso nuevo, añádelo a la tabla: TypeScript no deja declarar uno que no exista.
+- `HEAD` usa el permiso de `GET`.
+
 ## Devolver errores
 
 No construyas la respuesta de error a mano: lanza un error de aplicación y `withApi`
@@ -219,8 +245,14 @@ lo convierte a `application/problem+json` (RFC 9457) con el identificador de
 correlación.
 
 ```ts
-import { MethodNotAllowedError, NotFoundError, ValidationError } from "@/lib/errors";
+import {
+  ForbiddenError,
+  MethodNotAllowedError,
+  NotFoundError,
+  ValidationError,
+} from "@/lib/errors";
 
+throw new ForbiddenError(); // 403 (lo lanza withApi si falta el permiso)
 throw new NotFoundError(); // 404
 throw new ValidationError([{ field: "name", message: "Required" }]); // 400
 throw new MethodNotAllowedError("DELETE", "GET, HEAD, OPTIONS"); // 405 (lo lanza routeHandlers)
@@ -237,11 +269,12 @@ flowchart LR
   Q -- sí --> S[Subclase]
   S --> V["ValidationError → 400 (+ errors)"]
   S --> U["UnauthenticatedError → 401 (+ WWW-Authenticate)"]
+  S --> F["ForbiddenError → 403"]
   S --> N["NotFoundError → 404"]
   S --> M["MethodNotAllowedError → 405 (+ Allow)"]
   S --> SU["ServiceUnavailableError → 503"]
   S --> PL["PayloadTooLargeError → 413"]
-  V & U & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
+  V & U & F & N & M & SU & PL & E500 --> PR["application/problem+json<br/>con correlationId"]
 ```
 
 Cualquier otro error (un `Error` normal, un fallo de MongoDB…) produce un 500 genérico
