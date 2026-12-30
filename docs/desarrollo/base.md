@@ -4,6 +4,43 @@ Guía para desarrollar sobre la base de la API (capacidad `base`). El comportami
 exigido está en la spec ([`openspec/specs/base/spec.md`](../../openspec/specs/base/spec.md));
 aquí solo se explica cómo usar lo que ya está construido.
 
+## Índice
+
+- [Visión general](#visión-general)
+- [Crear una ruta](#crear-una-ruta)
+- [Autenticación](#autenticación)
+  - [Claves de Identidad (JWKS)](#claves-de-identidad-jwks)
+  - [Permisos por rol](#permisos-por-rol)
+  - [Probar en local con la Identidad simulada](#probar-en-local-con-la-identidad-simulada)
+- [Devolver errores](#devolver-errores)
+- [Llamadas a servicios externos](#llamadas-a-servicios-externos)
+- [Métricas](#métricas)
+  - [Métricas de los eventos](#métricas-de-los-eventos)
+- [Documentar un endpoint (OpenAPI)](#documentar-un-endpoint-openapi)
+- [Aislamiento por organización](#aislamiento-por-organización)
+- [Auditoría](#auditoría)
+  - [Consultar el registro](#consultar-el-registro)
+- [MongoDB y salud](#mongodb-y-salud)
+  - [Transacciones](#transacciones)
+- [Logs](#logs)
+- [GitHub App y webhooks](#github-app-y-webhooks)
+  - [Registrar una app](#registrar-una-app)
+  - [Configurar tu máquina](#configurar-tu-máquina)
+  - [Recibir avisos en local](#recibir-avisos-en-local)
+- [Eventos](#eventos)
+  - [Arranque y apagado](#arranque-y-apagado)
+  - [Publicación: el relay](#publicación-el-relay)
+  - [Consumo](#consumo)
+- [RabbitMQ](#rabbitmq)
+- [Docker](#docker)
+  - [Construir y ejecutar la imagen](#construir-y-ejecutar-la-imagen)
+  - [docker compose](#docker-compose)
+  - [Las claves de Identidad en docker compose](#las-claves-de-identidad-en-docker-compose)
+  - [Salud del contenedor](#salud-del-contenedor)
+  - [Parada](#parada)
+  - [Integración continua](#integración-continua)
+- [Variables de entorno](#variables-de-entorno)
+
 ## Visión general
 
 ```mermaid
