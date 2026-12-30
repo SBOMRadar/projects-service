@@ -9,13 +9,25 @@
 services:
   mongo:
     image: mongo:8
+    # Replica set de un solo nodo: MongoDB solo admite transacciones en este modo.
+    command: ["--replSet", "rs0"]
     volumes:
       - mongo_data:/data/db
     # Solo accesible desde esta máquina; sin autenticación porque es solo para desarrollo.
     ports:
       - "127.0.0.1:27017:27017"
+    # Además de comprobar la salud, inicia el replica set la primera vez. No está sano hasta que
+    # el nodo es el principal y admite escrituras.
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status() } catch (error) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }
+          if (!db.hello().isWritablePrimary) quit(1)
       interval: 10s
       timeout: 5s
       retries: 5
@@ -30,7 +42,7 @@ services:
     environment:
       # Dentro del contenedor `localhost` es el propio contenedor, y el .env apunta ahí para
       # `npm run dev`. Por defecto se usa el servicio `mongo`; con APP_MONGODB_URI, otra MongoDB.
-      MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017/?replicaSet=rs0}
       # Lo mismo con el JWKS: por defecto, el simulador de Identidad que corre en tu máquina.
       IDENTITY_JWKS_URL: ${APP_IDENTITY_JWKS_URL:-http://host.docker.internal:8081/.well-known/jwks.json}
     # En Linux, `host.docker.internal` no existe si no se declara.

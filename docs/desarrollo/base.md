@@ -664,6 +664,27 @@ conexión la primera vez y la reutiliza (vive en `globalThis`). Las variables so
 `MONGODB_URI`, `MONGODB_DB` y `MONGODB_TIMEOUT_MS` (milisegundos que el driver espera a
 que MongoDB responda; 2000 por defecto, para fallar pronto si cae).
 
+### Transacciones
+
+Cuando varias escrituras deban guardarse todas o ninguna, usa `withTransaction`:
+
+```ts
+await withTransaction(async (session) => {
+  await versions.insertOne(version, { session });
+  await audit.insertOne(entry, { session });
+});
+```
+
+- **Pasa la `session` a cada operación.** La que no la reciba se ejecuta fuera de la
+  transacción, sin dar ningún error.
+- El driver puede **repetir la función** ante un fallo pasajero: dentro, solo operaciones de
+  base de datos, nada de llamadas a otros servicios.
+- MongoDB solo admite transacciones en un **replica set**. El compose arranca uno de un solo
+  nodo, e inicia el replica set desde el `healthcheck` la primera vez. Los datos que ya
+  tuvieras se conservan.
+- Desde tu máquina, `MONGODB_URI` necesita `?directConnection=true`: el nodo se anuncia como
+  `mongo:27017`, un nombre que solo existe dentro del compose.
+
 - `GET /api/v1/health/live`: el proceso responde. No toca ninguna dependencia, así que
   un fallo externo no provoca reinicios inútiles.
 - `GET /api/v1/health/ready`: el servicio puede atender peticiones. Ejecuta las
@@ -676,7 +697,8 @@ dependencias opcionales (un servicio externo con circuit breaker): si cayera, el
 dejaría de recibir tráfico sin necesidad.
 
 Los tests con base de datos usan `mongodb-memory-server`. La primera ejecución descarga
-el binario de `mongod`, que queda en caché.
+el binario de `mongod`, que queda en caché. Los que usan transacciones arrancan
+`MongoMemoryReplSet` en lugar de `MongoMemoryServer`.
 
 ## Logs
 
@@ -837,7 +859,7 @@ cp .env.example .env    # y rellena los valores
 
 Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del contenedor,
 `localhost` es el propio contenedor, así que el compose sustituye `MONGODB_URI` por
-`mongodb://mongo:27017` aunque el `.env` apunte a `localhost`.
+`mongodb://mongo:27017/?replicaSet=rs0` aunque el `.env` apunte a `localhost`.
 
 | Qué quieres                           | Comando                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
@@ -852,13 +874,13 @@ flowchart LR
   Ext[("MongoDB externa<br/>(opcional)")]
   subgraph compose["docker compose"]
     App["app<br/>imagen del Dockerfile"]
-    Mongo[("mongo<br/>mongo:8")]
+    Mongo[("mongo<br/>mongo:8, replica set rs0")]
     Vol[("volumen<br/>mongo_data")]
   end
   Dev -- "127.0.0.1:3000" --> App
   Dev -. "127.0.0.1:27017<br/>(para npm run dev)" .-> Mongo
   Env -- "env_file" --> App
-  App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017" --> Mongo
+  App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017/?replicaSet=rs0" --> Mongo
   App -. "APP_MONGODB_URI,<br/>si se define" .-> Ext
   Mongo --- Vol
 ```

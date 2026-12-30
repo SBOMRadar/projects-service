@@ -1,4 +1,4 @@
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, type ClientSession, type Db } from "mongodb";
 import { requireEnv } from "@/lib/env";
 
 const DEFAULT_TIMEOUT_MS = 2000;
@@ -35,6 +35,19 @@ function getClient(): Promise<MongoClient> {
 export async function getDb(): Promise<Db> {
   const client = await getClient();
   return client.db(requireEnv("MONGODB_DB"));
+}
+
+/**
+ * Ejecuta `operation` en una transacción: se guardan todas sus escrituras o, si lanza, ninguna.
+ * Cada operación debe recibir la `session`; sin ella se ejecuta fuera de la transacción y no da
+ * error. El driver puede repetir `operation` ante un fallo pasajero, así que no debe tener
+ * efectos fuera de la base de datos. Requiere que MongoDB funcione como replica set.
+ */
+export async function withTransaction<T>(
+  operation: (session: ClientSession) => Promise<T>,
+): Promise<T> {
+  const client = await getClient();
+  return client.withSession((session) => session.withTransaction(operation));
 }
 
 /** Comprueba que MongoDB responde. Lanza si no lo hace dentro del tiempo de espera. */

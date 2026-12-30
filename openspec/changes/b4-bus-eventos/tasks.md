@@ -5,7 +5,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 1. Infraestructura
 
-- [ ] 1.1 Poner MongoDB como replica set de un nodo en `docker-compose.yml`, ajustar
+- [x] 1.1 Poner MongoDB como replica set de un nodo en `docker-compose.yml`, ajustar
       `MONGODB_URI` en `.env.example` y preparar la MongoDB en memoria con replica set para
       los tests. Verificar con un test de una transacción que confirma y otra que se deshace,
       y que el compose llega a sano. Actualizar MongoDB y Docker en `docs/desarrollo/base.md`.
