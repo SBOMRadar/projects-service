@@ -35,7 +35,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
       directos a la DLQ. Tests de cada caso, del procesamiento con su `correlationid`, sin
       él o no válido, y del evento publicado con el servicio apagado. Documentar en `base.md`
       cómo registrar un procesamiento.
-- [ ] 3.2 Añadir la idempotencia: `processed_events` en la misma transacción que los
+- [x] 3.2 Añadir la idempotencia: `processed_events` en la misma transacción que los
       efectos, con TTL de 24 horas. Tests: repetido, dos copias a la vez, fallo que no queda
       marcado y corte a mitad. Documentarlo en `base.md`.
 - [ ] 3.3 Añadir los reintentos: 5 intentos con esperas de 5, 10, 15 y 20 s usando

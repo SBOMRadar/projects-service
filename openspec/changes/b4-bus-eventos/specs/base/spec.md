@@ -76,11 +76,11 @@ Todo evento publicado SHALL llevar el identificador de correlación en el atribu
 
 ### Requirement: RNF-10 Consumo idempotente
 
-El servicio SHALL consumir los eventos desde una cola propia y durable. Un evento cuyo `id` se procesó correctamente en las últimas 24 horas MUST descartarse sin repetir sus efectos, también después de un reinicio. Un evento cuyo procesamiento falla MUST NOT darse por procesado.
+El servicio SHALL consumir los eventos desde una cola propia y durable. Un evento cuyo par `source` e `id` se procesó correctamente en las últimas 24 horas MUST descartarse sin repetir sus efectos, también después de un reinicio. Un evento cuyo procesamiento falla MUST NOT darse por procesado.
 
 #### Scenario: Evento nuevo
 
-- **WHEN** llega a la cola un evento con un `id` no procesado
+- **WHEN** llega a la cola un evento con un `source` e `id` no procesados
 - **THEN** se procesa una vez y se retira de la cola
 
 #### Scenario: Evento repetido

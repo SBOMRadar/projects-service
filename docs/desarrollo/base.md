@@ -854,6 +854,10 @@ Para reaccionar a un evento de otro servicio se escribe un **handler** y se aña
 consumidor (`createConsumer`, en `@/infrastructure/events/consumer`), con su `type`:
 
 ```ts
+const borrarOrganizacion: EventHandler = async (event, session) => {
+  await organizaciones.deleteOne(filtro, { session }); // siempre con la sesión
+};
+
 const consumer = createConsumer({
   handlers: { "organization.deleted": borrarOrganizacion },
 });
@@ -864,6 +868,12 @@ const bus = await startBus({ url, setups: [consumer.setup] });
 - Declara la cola `projects.events` y su `projects.events.dlq` (quorum, durables) y enlaza la
   primera con el exchange una vez por cada `type` de la lista.
 - Procesa **de uno en uno** y retira el mensaje cuando el handler termina bien.
+- **Un evento repetido no se aplica dos veces.** Se identifica por `source` + `id` y se marca en
+  `processed_events` en la misma transacción que los cambios del handler. Las marcas caducan a
+  las **24 horas**.
+- Por eso el handler debe usar la `session` en **todo** lo que escriba en MongoDB: lo que escriba
+  sin ella no se deshace si falla. Puede ejecutarse más de una vez (reintento de la transacción),
+  y lo que haga fuera de MongoDB, como llamar a otro servicio, debe ser idempotente.
 - El handler se ejecuta con el `correlationid` del evento; si falta o no es válido, con uno nuevo.
   Su `data` llega sin validar: es cosa del handler.
 - Van **directos a la DLQ** los mensajes que no son un CloudEvents 1.0 en JSON, los de un `type`

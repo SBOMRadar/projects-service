@@ -1,8 +1,10 @@
 import type { Channel, ChannelModel, ConsumeMessage } from "amqplib";
+import type { ClientSession } from "mongodb";
 import { ensureCorrelationId } from "@/lib/correlation";
 import { logger } from "@/lib/logger";
 import { runWithCorrelationId } from "@/lib/request-context";
 import { EXCHANGE, type BusSetup } from "./bus";
+import { processOnce } from "./processed";
 
 /** La cola del servicio. Todas sus copias leen de ella y se reparten los mensajes. */
 export const QUEUE = "projects.events";
@@ -19,8 +21,12 @@ export interface ReceivedEvent {
   data?: unknown;
 }
 
-/** Procesa un tipo de evento. Si lanza, el evento no se da por procesado. */
-export type EventHandler = (event: ReceivedEvent) => Promise<void>;
+/**
+ * Procesa un tipo de evento. Lo que escriba en MongoDB debe usar `session`, la de la transacción
+ * que lo marca como procesado: si lanza, no queda nada. Puede ejecutarse más de una vez si la
+ * transacción se reintenta.
+ */
+export type EventHandler = (event: ReceivedEvent, session: ClientSession) => Promise<void>;
 
 export interface ConsumerOptions {
   /** Un handler por `type`: cada uno añade un binding de ese tipo a la cola. */
@@ -90,7 +96,14 @@ export function createConsumer({ handlers }: ConsumerOptions): Consumer {
     else if (!Object.hasOwn(handlers, event.type)) failure = "No handler for this event type";
     else {
       try {
-        await runWithCorrelationId(event.correlationid, () => handlers[event.type](event));
+        await runWithCorrelationId(event.correlationid, async () => {
+          const applied = await processOnce(event, (session) =>
+            handlers[event.type](event, session),
+          );
+          if (!applied) {
+            logger.info({ eventId: event.id, type: event.type }, "Repeated event discarded");
+          }
+        });
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       }

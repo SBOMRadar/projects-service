@@ -76,7 +76,7 @@ Se descartan contar en nuestro código (la cuenta se pierde al reiniciar) y una 
 
 ### Idempotencia en la misma transacción que los efectos
 
-El `id` del evento se inserta en `processed_events` dentro de la misma transacción que los cambios del procesamiento, como recomienda la teoría (L08). Si ya existe, el mensaje se confirma sin hacer nada; si algo falla, no queda marcado. Los ids caducan a las 24 horas (índice TTL): un repetido llega normalmente en segundos o minutos.
+El par `source` + `id` del evento (CloudEvents solo exige que el `id` sea único dentro de cada `source`) se inserta en `processed_events` dentro de la misma transacción que los cambios del procesamiento, como recomienda la teoría (L08). Si ya existe, el mensaje se confirma sin hacer nada; si algo falla, no queda marcado. Las marcas caducan a las 24 horas (índice TTL): un repetido llega normalmente en segundos o minutos.
 
 El procesamiento recibe la sesión de la transacción y se ejecuta con el `correlationid` del evento.
 

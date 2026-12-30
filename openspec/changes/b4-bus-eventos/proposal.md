@@ -10,7 +10,7 @@ El resto de microservicios se enteran de lo que pasa en Proyectos e ingesta por 
 
 - Publicación de eventos con patrón outbox: un evento registrado no se pierde aunque el bus esté caído, y se publica cuando vuelve.
 - Formato común según los acuerdos entre equipos: CloudEvents 1.0, exchange `sbom-radar.events` (topic, durable) y el tipo del evento como routing key.
-- Consumo con cola propia del servicio: un evento repetido (mismo id) se procesa una sola vez y, si falla varias veces, pasa a la cola de fallidos (`<cola>.dlq`).
+- Consumo con cola propia del servicio: un evento repetido (mismo `source` e `id`) se procesa una sola vez y, si falla varias veces, pasa a la cola de fallidos (`<cola>.dlq`).
 - Identificador de correlación en todos los eventos, en el atributo de extensión `correlationid` del sobre.
 - Métricas en `/api/v1/metrics` de eventos pendientes, publicados y fallidos, y logs de publicación y consumo.
 
