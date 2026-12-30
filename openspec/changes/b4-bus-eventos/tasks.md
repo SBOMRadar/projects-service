@@ -20,7 +20,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
       registro del evento en `outbox` dentro de una transacción. Tests: se guardan los dos o
       ninguno, correlación de la petición y correlación nueva sin petición. Documentar en
       `base.md` cómo registrar un evento.
-- [ ] 2.2 Crear la conexión a RabbitMQ con reconexión y declaración del exchange
+- [x] 2.2 Crear la conexión a RabbitMQ con reconexión y declaración del exchange
       `sbom-radar.events`. Tests: arranca con el bus caído y se reconecta solo cuando vuelve.
       Documentarlo en `base.md`.
 - [ ] 2.3 Crear el relay: cada 3 segundos, del más antiguo al más reciente, publica con

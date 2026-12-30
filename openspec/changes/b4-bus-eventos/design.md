@@ -28,7 +28,7 @@ Ver `proposal.md` (motivación) y `specs/base/spec.md` (comportamiento).
 
 RabbitMQ frente a LavinMQ: es más conocido y documentado, y el bus lo comparten todos los equipos.
 
-`amqplib` frente a `rabbitmq-client` o `amqp-connection-manager`: es la más usada y deja ver cada paso de AMQP. A cambio, la reconexión es código nuestro: al cerrarse la conexión se reintenta con esperas crecientes (con un máximo) y se vuelven a declarar exchange, colas, bindings y consumidor.
+`amqplib` frente a `rabbitmq-client` o `amqp-connection-manager`: es la más usada y deja ver cada paso de AMQP. Para reconectar se usa su recuperación integrada (desde la versión 2), con esperas crecientes de 1 s hasta 30 s; tras cada conexión se vuelven a declarar exchange, colas, bindings y consumidor. Se descarta programar la reconexión: más código y más casos raros que probar.
 
 ### Outbox escrito en una transacción
 
@@ -90,7 +90,7 @@ Los tests del bus arrancan un RabbitMQ real en Docker, necesario para probar rei
 
 ## Risks / Trade-offs
 
-- La reconexión propia puede fallar en casos raros → tests que paran y reanudan el broker.
+- La recuperación de `amqplib` es reciente → tests que paran y reanudan el broker.
 - Un PaaS que duerma o sea serverless detiene relay y consumidor → desplegar en un contenedor siempre activo.
 - El bus descarta sin avisar lo que no tiene ninguna cola enlazada → los consumidores deben arrancar antes de dar por integrado un evento.
 - Un repetido de más de 24 horas se procesaría de nuevo → los procesamientos prefieren operaciones idempotentes.

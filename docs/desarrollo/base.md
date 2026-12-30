@@ -839,7 +839,21 @@ docker compose up -d rabbitmq
   exchanges, las colas, sus bindings y los mensajes pendientes.
 - Los datos se guardan en el volumen `rabbitmq_data`.
 
-Para hablar con el bus usamos `amqplib`.
+Para hablar con el bus usamos `amqplib`, a través de `startBus`
+(`@/infrastructure/events/bus`):
+
+```ts
+const bus = await startBus({ url, setups: [prepararRelay, prepararConsumidor] });
+```
+
+- **No espera a que el bus responda.** Con él caído sigue reintentando en segundo plano (1 s al
+  principio, doblando hasta 30 s), y el servicio funciona igual.
+- Usa la **recuperación integrada de `amqplib`**. Tras cada conexión y reconexión declara el
+  exchange `sbom-radar.events` (topic, durable) y después ejecuta los `setups` en orden.
+- Cada `setup` recibe la conexión y prepara lo suyo (canales, colas, consumidor). Sus canales
+  deben escuchar el evento `error`, o Node detiene el proceso.
+- `bus.isConnected()` dice si hay conexión y `bus.close()` la cierra y deja de reintentar.
+- Todavía no lo arranca nadie: se hará al arrancar la API (tarea 4.1 de B4).
 
 **Los tests del bus necesitan Docker en marcha:** cada archivo arranca su propio RabbitMQ con
 Testcontainers (`startRabbitMq`, en `src/infrastructure/testing/rabbitmq.ts`) y lo para al
