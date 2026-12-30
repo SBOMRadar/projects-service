@@ -396,6 +396,22 @@ Las llamadas a servicios externos añaden, con la etiqueta `service`:
 | `upstream_retries_total`  | Reintentos                                                  |
 | `upstream_circuit_state`  | Estado del circuito: 0 cerrado, 1 a prueba, 2 abierto       |
 
+### Métricas de los eventos
+
+| Métrica                  | Qué cuenta                                                        |
+| ------------------------ | ----------------------------------------------------------------- |
+| `events_pending`         | Eventos del outbox sin publicar, contados al consultar            |
+| `events_published_total` | Publicaciones por `result`: `ok`, `failed`                        |
+| `events_consumed_total`  | Consumos por `result`: `processed`, `repeated`, `failed` (se reintentará) y `dead_letter` |
+
+Si MongoDB no responde, `/metrics` contesta igual, sin `events_pending`. Con varias copias, todas
+informan del mismo número de pendientes: no hay que sumarlos.
+
+En el log quedan las publicaciones fallidas, cada intento de consumo fallido y los envíos a la
+DLQ, con `eventId`, `type` y `correlationId`. De un error del handler se escribe **solo su tipo y
+código** (`MongoServerError 11000`), nunca el mensaje ni `data`: podrían llevar datos del evento.
+Para investigarlo, el evento está en la DLQ.
+
 ## Documentar un endpoint (OpenAPI)
 
 El documento se sirve en `GET /api/v1/openapi.json` (público) y se genera con

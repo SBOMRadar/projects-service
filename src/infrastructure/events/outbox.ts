@@ -1,4 +1,4 @@
-import type { ClientSession } from "mongodb";
+import type { ClientSession, Filter } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
 import { createCloudEvent, type CloudEvent, type NewEvent } from "./envelope";
 
@@ -33,4 +33,11 @@ export async function recordEvent(session: ClientSession, newEvent: NewEvent): P
   await db
     .collection<OutboxEntry>(OUTBOX_COLLECTION)
     .insertOne({ _id: event.id, event, createdAt }, { session });
+}
+
+/** Los pendientes. `null` encuentra también los documentos sin el campo y aprovecha el índice. */
+export const PENDING = { publishedAt: null } as unknown as Filter<OutboxEntry>;
+
+export async function countPendingEvents(): Promise<number> {
+  return (await getDb()).collection<OutboxEntry>(OUTBOX_COLLECTION).countDocuments(PENDING);
 }

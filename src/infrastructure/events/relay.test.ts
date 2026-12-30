@@ -4,6 +4,7 @@ import type { MongoMemoryReplSet } from "mongodb-memory-server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMongo, getDb, withTransaction } from "@/infrastructure/mongo";
 import { startRabbitMq } from "@/infrastructure/testing/rabbitmq";
+import { metrics } from "@/lib/metrics";
 import { EXCHANGE, startBus, type Bus } from "./bus";
 import { OUTBOX_COLLECTION, recordEvent, type OutboxEntry } from "./outbox";
 import { createRelay, type Relay } from "./relay";
@@ -191,6 +192,7 @@ describe("relay cuando un envío no se confirma", () => {
   it.each(["nack", "silence"] as const)(
     "con %s deja ese evento pendiente, publica los demás y lo reintenta con el mismo id",
     async (failure) => {
+      metrics.eventsPublished.reset();
       await record("thing.first", "thing.broken", "thing.third");
       let broken = true;
       const fake = fakeModel((type) => (broken && type === "thing.broken" ? failure : "ack"));
@@ -201,6 +203,13 @@ describe("relay cuando un envío no se confirma", () => {
       await eventually(async () => expect(await pending()).toBe(1));
       const [stuck] = await (await outbox()).find({ publishedAt: { $exists: false } }).toArray();
       expect(stuck.event.type).toBe("thing.broken");
+
+      const published = async () =>
+        Object.fromEntries(
+          (await metrics.eventsPublished.get()).values.map((v) => [v.labels.result, v.value]),
+        );
+      expect((await published()).ok).toBe(2);
+      expect((await published()).failed).toBeGreaterThanOrEqual(1);
 
       broken = false;
       await eventually(async () => expect(await pending()).toBe(0));

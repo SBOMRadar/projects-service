@@ -1,10 +1,11 @@
 import type { ChannelModel, ConfirmChannel } from "amqplib";
-import type { Collection, Filter } from "mongodb";
+import type { Collection } from "mongodb";
 import { getDb } from "@/infrastructure/mongo";
 import { logger } from "@/lib/logger";
+import { metrics } from "@/lib/metrics";
 import { EXCHANGE, type BusSetup } from "./bus";
 import type { CloudEvent } from "./envelope";
-import { OUTBOX_COLLECTION, type OutboxEntry } from "./outbox";
+import { OUTBOX_COLLECTION, PENDING, type OutboxEntry } from "./outbox";
 
 /** Los eventos publicados se borran solos pasado un día. */
 const PUBLISHED_TTL_SECONDS = 24 * 60 * 60;
@@ -93,18 +94,18 @@ export function createRelay({ intervalMs = 3_000, confirmTimeoutMs = 5_000 }: Re
   async function publishPending(): Promise<void> {
     if (!model) return; // sin conexión no tiene sentido intentarlo
     const outbox = await collection();
-    const pending = outbox
-      // `null` también encuentra los documentos sin el campo, y así se aprovecha el índice.
-      .find({ publishedAt: null } as unknown as Filter<OutboxEntry>)
-      .sort({ createdAt: 1 })
-      .batchSize(BATCH_SIZE);
+    const pending = outbox.find(PENDING).sort({ createdAt: 1 }).batchSize(BATCH_SIZE);
 
     for await (const { _id, event } of pending) {
       if (stopped || !model) return;
+      let confirmed = false;
       try {
         await send(await openChannel(model), event);
+        confirmed = true;
+        metrics.eventsPublished.inc({ result: "ok" });
         await outbox.updateOne({ _id }, { $set: { publishedAt: new Date() } });
       } catch (error) {
+        if (!confirmed) metrics.eventsPublished.inc({ result: "failed" });
         logger.warn(
           {
             eventId: event.id,

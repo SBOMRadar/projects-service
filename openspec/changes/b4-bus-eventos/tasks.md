@@ -49,7 +49,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
       apagarla; sin `RABBITMQ_URL`, avisar y no arrancar. Tests: `ready` responde 200 con el
       bus caído y la API atiende sin él. Verificar con `docker compose up` que un evento de
       prueba va del outbox a la cola. Actualizar Variables de entorno en `base.md`.
-- [ ] 4.2 Publicar en `/api/v1/metrics` los pendientes, publicaciones y consumos por
+- [x] 4.2 Publicar en `/api/v1/metrics` los pendientes, publicaciones y consumos por
       resultado, y escribir en el log los fallos y envíos a la DLQ sin `data` ni secretos.
       Tests de las métricas y del contenido del log. Actualizar Métricas y Logs en `base.md`.
 - [ ] 4.3 Añadir a `base.md` el diagrama del recorrido de un evento (el tipo se decide con

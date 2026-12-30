@@ -11,6 +11,10 @@ interface Metrics {
   upstreamRetries: Counter<"service">;
   /** 0 cerrado, 1 a prueba, 2 abierto. */
   upstreamCircuit: Gauge<"service">;
+  /** Eventos (RNF-15). Los pendientes los cuenta `/metrics` al consultarlo. */
+  eventsPending: Gauge;
+  eventsPublished: Counter<"result">;
+  eventsConsumed: Counter<"result">;
 }
 
 export type UpstreamOutcome = "ok" | "error" | "timeout" | "rate_limited";
@@ -18,6 +22,16 @@ export type CircuitStateName = "closed" | "half-open" | "open";
 
 /** Por qué un registro de auditoría no se guardó. */
 export type AuditFailureReason = "write_error" | "invalid_action";
+
+export type PublishResult = "ok" | "failed";
+export type ConsumeResult = "processed" | "repeated" | "failed" | "dead_letter";
+
+/** Contador por resultado con todas sus series a cero desde el principio. */
+function resultCounter(registry: Registry, name: string, help: string, results: string[]) {
+  const counter = new Counter({ name, help, labelNames: ["result"], registers: [registry] });
+  for (const result of results) counter.inc({ result }, 0);
+  return counter;
+}
 
 function createMetrics(): Metrics {
   const registry = new Registry();
@@ -61,6 +75,21 @@ function createMetrics(): Metrics {
       labelNames: ["service"],
       registers: [registry],
     }),
+    eventsPending: new Gauge({
+      name: "events_pending",
+      help: "Eventos del outbox sin publicar",
+      registers: [registry],
+    }),
+    eventsPublished: resultCounter(registry, "events_published_total", "Publicaciones de eventos", [
+      "ok",
+      "failed",
+    ]),
+    eventsConsumed: resultCounter(registry, "events_consumed_total", "Consumos de eventos", [
+      "processed",
+      "repeated",
+      "failed",
+      "dead_letter",
+    ]),
   };
 }
 

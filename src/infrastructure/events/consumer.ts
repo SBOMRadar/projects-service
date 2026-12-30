@@ -2,6 +2,7 @@ import type { Channel, ChannelModel, ConsumeMessage } from "amqplib";
 import type { ClientSession } from "mongodb";
 import { ensureCorrelationId } from "@/lib/correlation";
 import { logger } from "@/lib/logger";
+import { metrics, type ConsumeResult } from "@/lib/metrics";
 import { runWithCorrelationId } from "@/lib/request-context";
 import { EXCHANGE, type BusSetup } from "./bus";
 import { processOnce } from "./processed";
@@ -75,6 +76,18 @@ async function declareQueues(
   for (const type of types) await channel.bindQueue(QUEUE, EXCHANGE, type);
 }
 
+/**
+ * Motivo de un fallo para el log: solo el tipo y el código del error. Su mensaje puede llevar
+ * datos del evento (por ejemplo, el valor de una clave duplicada en MongoDB).
+ */
+function failureReason(error: unknown): string {
+  if (!(error instanceof Error)) return "Unknown error";
+  const { code } = error as { code?: unknown };
+  return typeof code === "number" || typeof code === "string"
+    ? `${error.name} ${code}`
+    : error.name;
+}
+
 /** `null` si el mensaje no es un CloudEvent 1.0 en JSON. */
 function parse(content: Buffer): ReceivedEvent | null {
   let value: unknown;
@@ -108,12 +121,14 @@ export function createConsumer({ handlers, retryDelayMs = 5_000 }: ConsumerOptio
     const event = parse(message.content);
     const about = { eventId: event?.id, type: event?.type, correlationId: event?.correlationid };
     let outcome: "done" | "retry" | "dead-letter" = "done";
+    let result: ConsumeResult = "processed";
 
     // Los logs no llevan `data`: puede tener información que no debe acabar en ellos.
     if (!event || !Object.hasOwn(handlers, event.type)) {
       const reason = event ? "No handler for this event type" : "Not a valid CloudEvent";
       logger.warn({ ...about, reason }, "Event sent to the dead-letter queue");
       outcome = "dead-letter";
+      result = "dead_letter";
     } else {
       try {
         await runWithCorrelationId(event.correlationid, async () => {
@@ -121,21 +136,24 @@ export function createConsumer({ handlers, retryDelayMs = 5_000 }: ConsumerOptio
             handlers[event.type](event, session),
           );
           if (!applied) {
+            result = "repeated";
             logger.info(about, "Repeated event discarded");
           }
         });
       } catch (error) {
         const attempt = Number(message.properties.headers?.["x-delivery-count"] ?? 0) + 1;
-        const reason = error instanceof Error ? error.message : String(error);
         logger.warn(
-          { ...about, reason, attempt },
+          { ...about, reason: failureReason(error), attempt },
           attempt < MAX_ATTEMPTS
             ? "Event processing failed, it will be retried"
             : "Event sent to the dead-letter queue",
         );
         outcome = "retry"; // agotados los intentos, es el bus quien lo pasa a la DLQ
+        result = attempt < MAX_ATTEMPTS ? "failed" : "dead_letter";
       }
     }
+
+    metrics.eventsConsumed.inc({ result });
 
     try {
       if (outcome === "done") source.ack(message);

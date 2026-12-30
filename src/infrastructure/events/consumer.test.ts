@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { closeMongo, getDb } from "@/infrastructure/mongo";
 import { startMongoReplSet } from "@/infrastructure/testing/mongo";
 import { startRabbitMq } from "@/infrastructure/testing/rabbitmq";
+import { logger } from "@/lib/logger";
+import { metrics } from "@/lib/metrics";
 import { currentCorrelationId } from "@/lib/request-context";
 import { EXCHANGE, startBus, type Bus } from "./bus";
 import {
@@ -443,5 +445,68 @@ describe("consumidor con eventos repetidos", () => {
     expect(indexes).toContainEqual(
       expect.objectContaining({ key: { processedAt: 1 }, expireAfterSeconds: 86_400 }),
     );
+  }, 60_000);
+});
+
+describe("métricas y logs del consumo", () => {
+  const consumed = async () =>
+    Object.fromEntries(
+      (await metrics.eventsConsumed.get()).values.map((v) => [v.labels.result, v.value]),
+    );
+
+  beforeEach(() => {
+    metrics.eventsConsumed.reset();
+    vi.restoreAllMocks();
+  });
+
+  it("cuenta cada consumo por su resultado", async () => {
+    await startService({
+      "thing.created": async (event) => {
+        if (event.id === "broken") throw new Error("boom");
+      },
+    });
+
+    await publish(envelope("1"));
+    await publish(envelope("1"));
+    await publish(envelope("broken"));
+    await sendToQueue("esto no es JSON");
+
+    await deadLettered(2);
+    expect(await consumed()).toEqual({ processed: 1, repeated: 1, failed: 4, dead_letter: 2 });
+  }, 60_000);
+
+  it("escribe cada fallo con el tipo y código del error, sin el contenido del evento", async () => {
+    const warn = vi.spyOn(logger, "warn");
+    await startService({
+      "thing.created": async () => {
+        throw Object.assign(new Error('dup key: { email: "ana@example.com" }'), {
+          name: "MongoServerError",
+          code: 11000,
+        });
+      },
+    });
+
+    await publish(envelope("1", { correlationid: "request-123", data: { secret: "s3cr3t" } }));
+
+    await deadLettered(1);
+    const about = {
+      eventId: "1",
+      type: "thing.created",
+      correlationId: "request-123",
+      reason: "MongoServerError 11000",
+    };
+    await eventually(() =>
+      expect(warn).toHaveBeenCalledWith(
+        { ...about, attempt: 5 },
+        "Event sent to the dead-letter queue",
+      ),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      { ...about, attempt: 1 },
+      "Event processing failed, it will be retried",
+    );
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain("ana@example.com");
+    expect(logged).not.toContain("s3cr3t");
   }, 60_000);
 });
