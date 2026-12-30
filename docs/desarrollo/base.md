@@ -826,6 +826,19 @@ sesión no tiene una transacción abierta. El sobre CloudEvents 1.0 se completa 
 Cada documento del outbox guarda el sobre en `event`, tal y como se enviará, y aparte
 `createdAt` y `publishedAt` (ausente mientras está pendiente), que no salen del servicio.
 
+### Arranque y apagado
+
+Al arrancar el servidor, [`src/instrumentation.ts`](../../src/instrumentation.ts) llama a
+`startEvents`, que pone en marcha el relay y el consumidor sobre una misma conexión. El código de
+negocio no tiene que arrancar nada: registra eventos con `recordEvent` y añade handlers a
+`eventHandlers`.
+
+- Sin `RABBITMQ_URL` (o si no es una URL `amqp`) se avisa en el log y no arrancan: la API
+  funciona y los eventos quedan pendientes en el outbox.
+- Con el bus caído, la API arranca igual, `ready` responde 200 y se sigue reintentando.
+- Al apagar se intenta parar en orden, **sin garantías**: Next puede terminar el proceso antes.
+  No se pierde nada: lo que no se confirmó se vuelve a publicar o a entregar.
+
 ### Publicación: el relay
 
 El **relay** (`createRelay`, en `@/infrastructure/events/relay`) lleva los pendientes del outbox
@@ -845,8 +858,6 @@ const bus = await startBus({ url, setups: [relay.setup] });
 - Sin conexión no intenta nada; los eventos esperan en el outbox.
 - Los publicados se **borran solos al cabo de un día** (índice TTL). Los pendientes no caducan.
 - Si ninguna cola está enlazada a ese `type`, el bus lo confirma y **lo descarta**.
-
-Todavía no lo arranca nadie: se hará al arrancar la API (tarea 4.1 de B4).
 
 ### Consumo
 
@@ -886,7 +897,7 @@ const bus = await startBus({ url, setups: [consumer.setup] });
 - Cambiar los argumentos de una cola ya creada da error: hay que borrarla y volver a arrancar.
 - Quitar un `type` de la lista **no borra su binding**: hay que quitarlo en RabbitMQ.
 
-Todavía no hay handlers ni lo arranca nadie (tarea 4.1 de B4).
+La lista está en `src/infrastructure/events/handlers.ts`; todavía no hay ningún handler.
 
 ## RabbitMQ
 
@@ -916,9 +927,7 @@ const bus = await startBus({ url, setups: [prepararRelay, prepararConsumidor] })
 - Cada `setup` recibe la conexión y prepara lo suyo (canales, colas, consumidor). Sus canales
   deben escuchar el evento `error`, o Node detiene el proceso.
 - `bus.isConnected()` dice si hay conexión y `bus.close()` la cierra y deja de reintentar.
-- Todavía no lo arranca nadie: se hará al arrancar la API (tarea 4.1 de B4).
-
-**Los tests del bus necesitan Docker en marcha:** cada archivo arranca su propio RabbitMQ con
+- **Los tests del bus necesitan Docker en marcha:** cada archivo arranca su propio RabbitMQ con
 Testcontainers (`startRabbitMq`, en `src/infrastructure/testing/rabbitmq.ts`) y lo para al
 acabar. La primera vez se descarga la imagen.
 
@@ -1071,6 +1080,6 @@ rellena los valores. Ningún secreto va en el código.
 | `SMEE_URL`                | Solo en desarrollo: canal de smee.io que usa `npm run webhooks`              |
 | `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
 | `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
-| `RABBITMQ_URL`            | URL de conexión a RabbitMQ                                                   |
+| `RABBITMQ_URL`            | URL de conexión a RabbitMQ; sin ella no se publican ni consumen eventos |
 | `APP_RABBITMQ_URL`        | Solo del compose: RabbitMQ que usa el servicio; por defecto, el servicio `rabbitmq` del compose |
 | `APP_IDENTITY_JWKS_URL`   | Solo del compose: JWKS que usa el servicio; por defecto, el puerto 8081 de tu máquina |

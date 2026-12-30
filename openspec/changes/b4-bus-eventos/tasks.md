@@ -45,7 +45,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 4. Arranque y visibilidad
 
-- [ ] 4.1 Arrancar relay y consumidor con la API (`instrumentation.ts`) y pararlos al
+- [x] 4.1 Arrancar relay y consumidor con la API (`instrumentation.ts`) y pararlos al
       apagarla; sin `RABBITMQ_URL`, avisar y no arrancar. Tests: `ready` responde 200 con el
       bus caído y la API atiende sin él. Verificar con `docker compose up` que un evento de
       prueba va del outbox a la cola. Actualizar Variables de entorno en `base.md`.
