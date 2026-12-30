@@ -30,7 +30,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 3. Consumir
 
-- [ ] 3.1 Declarar `projects.events` (quorum) y `projects.events.dlq`, con el registro de
+- [x] 3.1 Declarar `projects.events` (quorum) y `projects.events.dlq`, con el registro de
       procesamientos por tipo y sus bindings; mensajes no válidos y de tipo desconocido,
       directos a la DLQ. Tests de cada caso, del procesamiento con su `correlationid`, sin
       él o no válido, y del evento publicado con el servicio apagado. Documentar en `base.md`

@@ -848,6 +848,30 @@ const bus = await startBus({ url, setups: [relay.setup] });
 
 Todavía no lo arranca nadie: se hará al arrancar la API (tarea 4.1 de B4).
 
+### Consumo
+
+Para reaccionar a un evento de otro servicio se escribe un **handler** y se añade a la lista del
+consumidor (`createConsumer`, en `@/infrastructure/events/consumer`), con su `type`:
+
+```ts
+const consumer = createConsumer({
+  handlers: { "organization.deleted": borrarOrganizacion },
+});
+const bus = await startBus({ url, setups: [consumer.setup] });
+// al apagar: await consumer.stop(); await bus.close();
+```
+
+- Declara la cola `projects.events` y su `projects.events.dlq` (quorum, durables) y enlaza la
+  primera con el exchange una vez por cada `type` de la lista.
+- Procesa **de uno en uno** y retira el mensaje cuando el handler termina bien.
+- El handler se ejecuta con el `correlationid` del evento; si falta o no es válido, con uno nuevo.
+  Su `data` llega sin validar: es cosa del handler.
+- Van **directos a la DLQ** los mensajes que no son un CloudEvents 1.0 en JSON, los de un `type`
+  sin handler y, por ahora, los que hacen fallar al handler (los reintentos son la tarea 3.3).
+- Quitar un `type` de la lista **no borra su binding**: hay que quitarlo en RabbitMQ.
+
+Todavía no hay handlers ni lo arranca nadie (tarea 4.1 de B4).
+
 ## RabbitMQ
 
 Es el bus de eventos, compartido por todos los microservicios. En local lo levanta el compose
