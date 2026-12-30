@@ -1,10 +1,11 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMongo, getDb } from "@/infrastructure/mongo";
 import { ScopedRepository } from "@/infrastructure/scoped-repository";
 import { createTestIdentity } from "../../../../../tests/helpers/identity";
 import { AUDIT_COLLECTION, type AuditEntry } from "@/services/audit";
 import { DELETE, GET, PATCH, POST, PUT } from "./route";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 const savedEnv = { ...process.env };
 let server: MongoMemoryServer;
@@ -36,7 +37,7 @@ async function seed(orgId: string, entityId: string, createdAt: string, userId =
 }
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongo();
   identity = await createTestIdentity();
   identity.install();
   process.env.MONGODB_URI = server.getUri();

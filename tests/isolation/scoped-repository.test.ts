@@ -1,8 +1,9 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { MongoClient, type Db } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MAX_PAGE_SIZE } from "@/infrastructure/scoped-repository";
 import { exampleRepository, type ExampleDoc } from "../helpers/example-resource";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 let server: MongoMemoryServer;
 let client: MongoClient;
@@ -12,7 +13,7 @@ const orgA = () => exampleRepository(db, "org-a");
 const orgB = () => exampleRepository(db, "org-b");
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongo();
   client = await MongoClient.connect(server.getUri());
   db = client.db("isolation");
 }, 60_000);

@@ -4,6 +4,43 @@ Guía para desarrollar sobre la base de la API (capacidad `base`). El comportami
 exigido está en la spec ([`openspec/specs/base/spec.md`](../../openspec/specs/base/spec.md));
 aquí solo se explica cómo usar lo que ya está construido.
 
+## Índice
+
+- [Visión general](#visión-general)
+- [Crear una ruta](#crear-una-ruta)
+- [Autenticación](#autenticación)
+  - [Claves de Identidad (JWKS)](#claves-de-identidad-jwks)
+  - [Permisos por rol](#permisos-por-rol)
+  - [Probar en local con la Identidad simulada](#probar-en-local-con-la-identidad-simulada)
+- [Devolver errores](#devolver-errores)
+- [Llamadas a servicios externos](#llamadas-a-servicios-externos)
+- [Métricas](#métricas)
+  - [Métricas de los eventos](#métricas-de-los-eventos)
+- [Documentar un endpoint (OpenAPI)](#documentar-un-endpoint-openapi)
+- [Aislamiento por organización](#aislamiento-por-organización)
+- [Auditoría](#auditoría)
+  - [Consultar el registro](#consultar-el-registro)
+- [MongoDB y salud](#mongodb-y-salud)
+  - [Transacciones](#transacciones)
+- [Logs](#logs)
+- [GitHub App y webhooks](#github-app-y-webhooks)
+  - [Registrar una app](#registrar-una-app)
+  - [Configurar tu máquina](#configurar-tu-máquina)
+  - [Recibir avisos en local](#recibir-avisos-en-local)
+- [Eventos](#eventos)
+  - [Arranque y apagado](#arranque-y-apagado)
+  - [Publicación: el relay](#publicación-el-relay)
+  - [Consumo](#consumo)
+- [RabbitMQ](#rabbitmq)
+- [Docker](#docker)
+  - [Construir y ejecutar la imagen](#construir-y-ejecutar-la-imagen)
+  - [docker compose](#docker-compose)
+  - [Las claves de Identidad en docker compose](#las-claves-de-identidad-en-docker-compose)
+  - [Salud del contenedor](#salud-del-contenedor)
+  - [Parada](#parada)
+  - [Integración continua](#integración-continua)
+- [Variables de entorno](#variables-de-entorno)
+
 ## Visión general
 
 ```mermaid
@@ -396,6 +433,22 @@ Las llamadas a servicios externos añaden, con la etiqueta `service`:
 | `upstream_retries_total`  | Reintentos                                                  |
 | `upstream_circuit_state`  | Estado del circuito: 0 cerrado, 1 a prueba, 2 abierto       |
 
+### Métricas de los eventos
+
+| Métrica                  | Qué cuenta                                                        |
+| ------------------------ | ----------------------------------------------------------------- |
+| `events_pending`         | Eventos del outbox sin publicar, contados al consultar            |
+| `events_published_total` | Publicaciones por `result`: `ok`, `failed`                        |
+| `events_consumed_total`  | Consumos por `result`: `processed`, `repeated`, `failed` (se reintentará) y `dead_letter` |
+
+Si MongoDB no responde, `/metrics` contesta igual, sin `events_pending`. Con varias copias, todas
+informan del mismo número de pendientes: no hay que sumarlos.
+
+En el log quedan las publicaciones fallidas, cada intento de consumo fallido y los envíos a la
+DLQ, con `eventId`, `type` y `correlationId`. De un error del handler se escribe **solo su tipo y
+código** (`MongoServerError 11000`), nunca el mensaje ni `data`: podrían llevar datos del evento.
+Para investigarlo, el evento está en la DLQ.
+
 ## Documentar un endpoint (OpenAPI)
 
 El documento se sirve en `GET /api/v1/openapi.json` (público) y se genera con
@@ -664,6 +717,27 @@ conexión la primera vez y la reutiliza (vive en `globalThis`). Las variables so
 `MONGODB_URI`, `MONGODB_DB` y `MONGODB_TIMEOUT_MS` (milisegundos que el driver espera a
 que MongoDB responda; 2000 por defecto, para fallar pronto si cae).
 
+### Transacciones
+
+Cuando varias escrituras deban guardarse todas o ninguna, usa `withTransaction`:
+
+```ts
+await withTransaction(async (session) => {
+  await versions.insertOne(version, { session });
+  await audit.insertOne(entry, { session });
+});
+```
+
+- **Pasa la `session` a cada operación.** La que no la reciba se ejecuta fuera de la
+  transacción, sin dar ningún error.
+- El driver puede **repetir la función** ante un fallo pasajero: dentro, solo operaciones de
+  base de datos, nada de llamadas a otros servicios.
+- MongoDB solo admite transacciones en un **replica set**. El compose arranca uno de un solo
+  nodo, e inicia el replica set desde el `healthcheck` la primera vez. Los datos que ya
+  tuvieras se conservan.
+- Desde tu máquina, `MONGODB_URI` necesita `?directConnection=true`: el nodo se anuncia como
+  `mongo:27017`, un nombre que solo existe dentro del compose.
+
 - `GET /api/v1/health/live`: el proceso responde. No toca ninguna dependencia, así que
   un fallo externo no provoca reinicios inútiles.
 - `GET /api/v1/health/ready`: el servicio puede atender peticiones. Ejecuta las
@@ -676,7 +750,9 @@ dependencias opcionales (un servicio externo con circuit breaker): si cayera, el
 dejaría de recibir tráfico sin necesidad.
 
 Los tests con base de datos usan `mongodb-memory-server`. La primera ejecución descarga
-el binario de `mongod`, que queda en caché.
+el binario de `mongod`, que queda en caché. Arráncala con `startMongo()` o, si usas transacciones,
+con `startMongoReplSet()` (`src/infrastructure/testing/mongo.ts`): dan a `mongod` 60 s para
+arrancar en vez de 10.
 
 ## Logs
 
@@ -774,6 +850,182 @@ app; si responde 500, que la variable está en `.env.local`. `smee-client` vuelv
 serializar el JSON antes de reenviarlo, así que un 401 con el secreto correcto podría venir
 de ahí.
 
+## Eventos
+
+Para avisar de algo a otros microservicios no se publica directamente en el bus: el evento se
+**registra** en la colección `outbox`, en la misma transacción que el cambio que lo provoca, y
+se publica después (patrón *outbox*). Así no se pierde aunque el bus esté caído.
+
+```ts
+await withTransaction(async (session) => {
+  await versions.insertOne(version, { session });
+  await recordEvent(session, { type: "version.created", data: { versionId: version._id } });
+});
+```
+
+`recordEvent` (`@/infrastructure/events/outbox`) solo pide el `type` y los datos, y lanza si la
+sesión no tiene una transacción abierta. El sobre CloudEvents 1.0 se completa solo:
+
+| Atributo        | Valor                                                             |
+| --------------- | ----------------------------------------------------------------- |
+| `specversion`   | `1.0`                                                             |
+| `id`            | UUID nuevo; es también el `_id` del documento                     |
+| `source`        | `projects-service`                                                |
+| `type`          | El que indiques; será la routing key                              |
+| `time`          | Momento del registro                                              |
+| `correlationid` | El de la petición en curso; fuera de una, uno nuevo               |
+| `data`          | Los datos que indiques                                            |
+
+Cada documento del outbox guarda el sobre en `event`, tal y como se enviará, y aparte
+`createdAt` y `publishedAt` (ausente mientras está pendiente), que no salen del servicio.
+
+### Arranque y apagado
+
+Al arrancar el servidor, [`src/instrumentation.ts`](../../src/instrumentation.ts) llama a
+`startEvents`, que pone en marcha el relay y el consumidor sobre una misma conexión. El código de
+negocio no tiene que arrancar nada: registra eventos con `recordEvent` y añade handlers a
+`eventHandlers`.
+
+- Sin `RABBITMQ_URL` (o si no es una URL `amqp`) se avisa en el log y no arrancan: la API
+  funciona y los eventos quedan pendientes en el outbox.
+- Con el bus caído, la API arranca igual, `ready` responde 200 y se sigue reintentando.
+- Al apagar se intenta parar en orden, **sin garantías**: Next puede terminar el proceso antes.
+  No se pierde nada: lo que no se confirmó se vuelve a publicar o a entregar.
+
+### Publicación: el relay
+
+El **relay** (`createRelay`, en `@/infrastructure/events/relay`) lleva los pendientes del outbox
+al bus. No hay que llamarlo desde el código de negocio: basta con `recordEvent`.
+
+```ts
+const relay = createRelay();
+const bus = await startBus({ url, setups: [relay.setup] });
+// al apagar: await relay.stop(); await bus.close();
+```
+
+- Cada **3 s** (contados desde que acaba la vuelta anterior) publica los pendientes, del más
+  antiguo al más reciente, como mensajes persistentes con el `type` de routing key.
+- Solo marca un evento como publicado cuando el bus **lo confirma** (espera hasta 5 s).
+- Si un envío falla, ese evento sigue pendiente y **se continúa con los demás**: no se garantiza
+  el orden. Se reenvía con el mismo `id`, así que un consumidor puede recibirlo repetido.
+- Sin conexión no intenta nada; los eventos esperan en el outbox.
+- Los publicados se **borran solos al cabo de un día** (índice TTL). Los pendientes no caducan.
+- Si ninguna cola está enlazada a ese `type`, el bus lo confirma y **lo descarta**.
+
+Recorrido de un evento al publicarse:
+
+```mermaid
+sequenceDiagram
+    participant N as Código de negocio
+    participant M as MongoDB
+    participant R as Relay
+    participant B as RabbitMQ<br/>(sbom-radar.events)
+
+    N->>M: cambio + recordEvent (misma transacción)
+    Note over M: el evento queda pendiente en outbox
+
+    loop cada 3 s, si hay conexión
+        R->>M: leer los pendientes, del más antiguo al más reciente
+        M-->>R: eventos
+        R->>B: publicar (routing key = type)
+        alt el bus confirma
+            B-->>R: recibido
+            R->>M: marcar como publicado (se borra al día)
+        else no confirma en 5 s o rechaza
+            Note over R,M: sigue pendiente y se continúa con los demás
+        end
+    end
+```
+
+### Consumo
+
+Para reaccionar a un evento de otro servicio se escribe un **handler** y se añade a la lista del
+consumidor (`createConsumer`, en `@/infrastructure/events/consumer`), con su `type`:
+
+```ts
+const borrarOrganizacion: EventHandler = async (event, session) => {
+  await organizaciones.deleteOne(filtro, { session }); // siempre con la sesión
+};
+
+const consumer = createConsumer({
+  handlers: { "organization.deleted": borrarOrganizacion },
+});
+const bus = await startBus({ url, setups: [consumer.setup] });
+// al apagar: await consumer.stop(); await bus.close();
+```
+
+- Declara la cola `projects.events` y su `projects.events.dlq` (quorum, durables) y enlaza la
+  primera con el exchange una vez por cada `type` de la lista.
+- Procesa **de uno en uno** y retira el mensaje cuando el handler termina bien.
+- **Un evento repetido no se aplica dos veces.** Se identifica por `source` + `id` y se marca en
+  `processed_events` en la misma transacción que los cambios del handler. Las marcas caducan a
+  las **24 horas**.
+- Por eso el handler debe usar la `session` en **todo** lo que escriba en MongoDB: lo que escriba
+  sin ella no se deshace si falla. Puede ejecutarse más de una vez (reintento de la transacción),
+  y lo que haga fuera de MongoDB, como llamar a otro servicio, debe ser idempotente.
+- El handler se ejecuta con el `correlationid` del evento; si falta o no es válido, con uno nuevo.
+  Su `data` llega sin validar: es cosa del handler.
+- Van **directos a la DLQ** los mensajes que no son un CloudEvents 1.0 en JSON y los de un
+  `type` sin handler.
+- Si el handler **falla**, el evento se intenta **5 veces** en total, esperando 5, 10, 15 y 20 s;
+  después va a la DLQ. Mientras espera, se procesan los siguientes. La cuenta la lleva RabbitMQ,
+  así que sobrevive a un reinicio.
+- Si MongoDB está caído más de unos **50 s**, los eventos agotan sus intentos y van a la DLQ
+  aunque sean correctos. Se devuelven a la cola desde el panel de RabbitMQ.
+- Cambiar los argumentos de una cola ya creada da error: hay que borrarla y volver a arrancar.
+- Quitar un `type` de la lista **no borra su binding**: hay que quitarlo en RabbitMQ.
+
+La lista está en `src/infrastructure/events/handlers.ts`; todavía no hay ningún handler.
+
+Recorrido de un evento al consumirse:
+
+```mermaid
+flowchart TD
+    E["Exchange sbom-radar.events"] -->|binding por cada type con handler| Q["Cola projects.events"]
+    Q --> V{"¿CloudEvent válido<br/>y type con handler?"}
+    V -->|no| D["Cola projects.events.dlq"]
+    V -->|sí| R{"Abre la transacción:<br/>¿source + id ya procesado?"}
+    R -->|sí| A["Se retira de la cola"]
+    R -->|no| H["En la misma transacción:<br/>marca + handler"]
+    H -->|termina bien| A
+    H -->|falla: no se guarda nada| I{"¿Era el quinto intento?"}
+    I -->|no| W["Espera 5, 10, 15 o 20 s"]
+    W --> Q
+    I -->|sí| D
+```
+
+## RabbitMQ
+
+Es el bus de eventos, compartido por todos los microservicios. En local lo levanta el compose
+(versión 4.3, la mínima que necesitamos):
+
+```bash
+docker compose up -d rabbitmq
+```
+
+- El servicio se conecta con `RABBITMQ_URL`; en local, `amqp://guest:guest@localhost:5672`.
+- **Panel web:** <http://localhost:15672>, con usuario y contraseña `guest`. Muestra los
+  exchanges, las colas, sus bindings y los mensajes pendientes.
+- Los datos se guardan en el volumen `rabbitmq_data`.
+
+Para hablar con el bus usamos `amqplib`, a través de `startBus`
+(`@/infrastructure/events/bus`):
+
+```ts
+const bus = await startBus({ url, setups: [prepararRelay, prepararConsumidor] });
+```
+
+- **No espera a que el bus responda.** Con él caído sigue reintentando en segundo plano (1 s al
+  principio, doblando hasta 30 s), y el servicio funciona igual.
+- Usa la **recuperación integrada de `amqplib`**. Tras cada conexión y reconexión declara el
+  exchange `sbom-radar.events` (topic, durable) y después ejecuta los `setups` en orden.
+- Cada `setup` recibe la conexión y prepara lo suyo (canales, colas, consumidor). Sus canales
+  deben escuchar el evento `error`, o Node detiene el proceso.
+- `bus.isConnected()` dice si hay conexión y `bus.close()` la cierra y deja de reintentar.
+- **Los tests del bus necesitan Docker en marcha:** cada archivo arranca su propio RabbitMQ con
+Testcontainers (`startRabbitMq`, en `src/infrastructure/testing/rabbitmq.ts`) y lo para al
+acabar. La primera vez se descarga la imagen.
+
 ## Docker
 
 El servicio se empaqueta como una imagen Docker (`Dockerfile`) y se puede ejecutar junto a
@@ -827,8 +1079,8 @@ las dependencias no cambien.
 
 ### docker compose
 
-El compose define dos servicios independientes, `app` (el servicio) y `mongo` (MongoDB, con
-sus datos en el volumen `mongo_data`). Necesita un fichero `.env` en la raíz, que no se sube
+El compose define tres servicios independientes: `app` (el servicio), `mongo` (MongoDB, con
+sus datos en el volumen `mongo_data`) y `rabbitmq` (ver [RabbitMQ](#rabbitmq)). Necesita un fichero `.env` en la raíz, que no se sube
 al repositorio:
 
 ```bash
@@ -837,12 +1089,12 @@ cp .env.example .env    # y rellena los valores
 
 Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del contenedor,
 `localhost` es el propio contenedor, así que el compose sustituye `MONGODB_URI` por
-`mongodb://mongo:27017` aunque el `.env` apunte a `localhost`.
+`mongodb://mongo:27017/?replicaSet=rs0` aunque el `.env` apunte a `localhost`.
 
 | Qué quieres                           | Comando                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
-| Servicio y MongoDB                    | `docker compose up -d`                                                            |
-| Solo MongoDB (para usar `npm run dev`) | `docker compose up -d mongo`: queda en `localhost:27017`, solo accesible desde tu máquina |
+| Todo                                   | `docker compose up -d`                                                            |
+| MongoDB y RabbitMQ (para usar `npm run dev`) | `docker compose up -d mongo rabbitmq`: quedan en `localhost:27017` y `localhost:5672`, solo accesibles desde tu máquina |
 | Solo el servicio, con otra MongoDB    | `APP_MONGODB_URI=mongodb://host:27017 docker compose up -d app`                   |
 
 ```mermaid
@@ -852,15 +1104,20 @@ flowchart LR
   Ext[("MongoDB externa<br/>(opcional)")]
   subgraph compose["docker compose"]
     App["app<br/>imagen del Dockerfile"]
-    Mongo[("mongo<br/>mongo:8")]
+    Mongo[("mongo<br/>mongo:8, replica set rs0")]
     Vol[("volumen<br/>mongo_data")]
+    Rabbit["rabbitmq<br/>rabbitmq:4.3-management"]
+    RabbitVol[("volumen<br/>rabbitmq_data")]
   end
   Dev -- "127.0.0.1:3000" --> App
   Dev -. "127.0.0.1:27017<br/>(para npm run dev)" .-> Mongo
+  Dev -. "127.0.0.1:5672 (AMQP)<br/>y 15672 (panel)" .-> Rabbit
   Env -- "env_file" --> App
-  App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017" --> Mongo
+  App -- "RABBITMQ_URL por defecto:<br/>el servicio rabbitmq" --> Rabbit
+  App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017/?replicaSet=rs0" --> Mongo
   App -. "APP_MONGODB_URI,<br/>si se define" .-> Ext
   Mongo --- Vol
+  Rabbit --- RabbitVol
 ```
 
 `app` no depende de `mongo`, a propósito: así el tercer caso no arranca la MongoDB del compose.
@@ -923,4 +1180,6 @@ rellena los valores. Ningún secreto va en el código.
 | `SMEE_URL`                | Solo en desarrollo: canal de smee.io que usa `npm run webhooks`              |
 | `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
 | `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
+| `RABBITMQ_URL`            | URL de conexión a RabbitMQ; sin ella no se publican ni consumen eventos |
+| `APP_RABBITMQ_URL`        | Solo del compose: RabbitMQ que usa el servicio; por defecto, el servicio `rabbitmq` del compose |
 | `APP_IDENTITY_JWKS_URL`   | Solo del compose: JWKS que usa el servicio; por defecto, el puerto 8081 de tu máquina |
