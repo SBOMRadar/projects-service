@@ -23,7 +23,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 - [x] 2.2 Crear la conexión a RabbitMQ con reconexión y declaración del exchange
       `sbom-radar.events`. Tests: arranca con el bus caído y se reconecta solo cuando vuelve.
       Documentarlo en `base.md`.
-- [ ] 2.3 Crear el relay: cada 3 segundos, del más antiguo al más reciente, publica con
+- [x] 2.3 Crear el relay: cada 3 segundos, del más antiguo al más reciente, publica con
       confirmación, marca como publicado y borra por TTL al día. Tests: publicación en menos
       de 10 s, bus caído y recuperado, reinicio con pendientes, envío sin confirmar y sobre
       recibido correcto. Documentarlo en `base.md`.

@@ -826,6 +826,28 @@ sesión no tiene una transacción abierta. El sobre CloudEvents 1.0 se completa 
 Cada documento del outbox guarda el sobre en `event`, tal y como se enviará, y aparte
 `createdAt` y `publishedAt` (ausente mientras está pendiente), que no salen del servicio.
 
+### Publicación: el relay
+
+El **relay** (`createRelay`, en `@/infrastructure/events/relay`) lleva los pendientes del outbox
+al bus. No hay que llamarlo desde el código de negocio: basta con `recordEvent`.
+
+```ts
+const relay = createRelay();
+const bus = await startBus({ url, setups: [relay.setup] });
+// al apagar: await relay.stop(); await bus.close();
+```
+
+- Cada **3 s** (contados desde que acaba la vuelta anterior) publica los pendientes, del más
+  antiguo al más reciente, como mensajes persistentes con el `type` de routing key.
+- Solo marca un evento como publicado cuando el bus **lo confirma** (espera hasta 5 s).
+- Si un envío falla, ese evento sigue pendiente y **se continúa con los demás**: no se garantiza
+  el orden. Se reenvía con el mismo `id`, así que un consumidor puede recibirlo repetido.
+- Sin conexión no intenta nada; los eventos esperan en el outbox.
+- Los publicados se **borran solos al cabo de un día** (índice TTL). Los pendientes no caducan.
+- Si ninguna cola está enlazada a ese `type`, el bus lo confirma y **lo descarta**.
+
+Todavía no lo arranca nadie: se hará al arrancar la API (tarea 4.1 de B4).
+
 ## RabbitMQ
 
 Es el bus de eventos, compartido por todos los microservicios. En local lo levanta el compose
