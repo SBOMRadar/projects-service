@@ -93,6 +93,7 @@ Los tests del bus arrancan un RabbitMQ real en Docker, necesario para probar rei
 - La recuperación de `amqplib` es reciente → tests que paran y reanudan el broker.
 - Un PaaS que duerma o sea serverless detiene relay y consumidor → desplegar en un contenedor siempre activo.
 - El bus descarta sin avisar lo que no tiene ninguna cola enlazada → los consumidores deben arrancar antes de dar por integrado un evento.
+- Si MongoDB está caído más de unos 50 segundos, los eventos que lleguen agotan sus 5 intentos y van a la DLQ aunque sean correctos → no se pierden y se devuelven a la cola a mano desde RabbitMQ; se descarta por ahora pausar el consumidor.
 - Un repetido de más de 24 horas se procesaría de nuevo → los procesamientos prefieren operaciones idempotentes.
 - Los efectos fuera de MongoDB (llamadas a otros servicios) no los protege la transacción → quien los añada debe hacerlos idempotentes.
 - Cambiar los argumentos de una cola ya creada da error → borrarla y volver a declararla.

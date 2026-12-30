@@ -62,8 +62,9 @@ async function withChannel<T>(operation: (channel: Channel) => Promise<T>): Prom
 const eventually = (assertion: () => Promise<void> | void) =>
   vi.waitFor(assertion, { timeout: 30_000, interval: 100 });
 
-async function startService(handlers: Record<string, EventHandler>) {
-  consumer = createConsumer({ handlers });
+/** Las esperas entre intentos se acortan para que los tests no tarden 50 s. */
+async function startService(handlers: Record<string, EventHandler>, retryDelayMs = 100) {
+  consumer = createConsumer({ handlers, retryDelayMs });
   let ready = false;
   bus = await startBus({
     url: rabbit.getAmqpUrl(),
@@ -228,22 +229,6 @@ describe("consumidor", () => {
     60_000,
   );
 
-  it("si el handler falla manda el evento a la DLQ y sigue con los siguientes", async () => {
-    const processed: string[] = [];
-    await startService({
-      "thing.created": async (event) => {
-        if (event.id === "broken") throw new Error("boom");
-        processed.push(event.id);
-      },
-    });
-
-    await publish(envelope("broken"));
-    await publish(envelope("2"));
-
-    expect(await deadLettered(1)).toEqual([JSON.stringify(envelope("broken"))]);
-    await eventually(() => expect(processed).toEqual(["2"]));
-  }, 60_000);
-
   it("vuelve a consumir cuando el bus se recupera de una caída", async () => {
     const handler = vi.fn(async () => {});
     await startService({ "thing.created": handler });
@@ -259,6 +244,84 @@ describe("consumidor", () => {
 
     await eventually(() => expect(handler).toHaveBeenCalledTimes(1));
   }, 120_000);
+});
+
+describe("consumidor cuando el handler falla", () => {
+  it("lo reintenta y, si acaba bien, no va a la DLQ", async () => {
+    let attempts = 0;
+    await startService({
+      "thing.created": async (event, session) => {
+        await applyEffect(event, session);
+        if (++attempts < 3) throw new Error("boom");
+      },
+    });
+
+    await publish(envelope("1"));
+
+    await eventually(async () => expect(await (await effects()).countDocuments()).toBe(1));
+    expect(attempts).toBe(3);
+    await stopService();
+    expect(await messagesIn(QUEUE)).toBe(0);
+    expect(await messagesIn(DEAD_LETTER_QUEUE)).toBe(0);
+  }, 60_000);
+
+  it("lo intenta 5 veces, esperando cada vez más, y después lo manda a la DLQ", async () => {
+    const attempts: number[] = [];
+    await startService(
+      {
+        "thing.created": async () => {
+          attempts.push(Date.now());
+          throw new Error("boom");
+        },
+      },
+      500,
+    );
+
+    await publish(envelope("1"));
+
+    expect(await deadLettered(1)).toEqual([JSON.stringify(envelope("1"))]);
+    expect(attempts).toHaveLength(5);
+    const waits = attempts.slice(1).map((time, i) => time - attempts[i]);
+    [500, 1000, 1500, 2000].forEach((expected, i) => {
+      expect(waits[i]).toBeGreaterThanOrEqual(expected - 50);
+      expect(waits[i]).toBeLessThan(expected + 450);
+    });
+  }, 60_000);
+
+  it("no bloquea los siguientes mientras espera para reintentar", async () => {
+    const seen: string[] = [];
+    await startService(
+      {
+        "thing.created": async (event) => {
+          seen.push(event.id);
+          if (event.id === "broken") throw new Error("boom");
+        },
+      },
+      3_000,
+    );
+
+    await publish(envelope("broken"));
+    await publish(envelope("2"));
+
+    await eventually(() => expect(seen).toContain("2"));
+    expect(seen).toEqual(["broken", "2"]);
+  }, 60_000);
+
+  it("por defecto declara la cola con 5 intentos y esperas de 5 a 20 s", async () => {
+    consumer = createConsumer({ handlers: {} });
+    let ready = false;
+    bus = await startBus({
+      url: rabbit.getAmqpUrl(),
+      setups: [consumer.setup, async () => void (ready = true)],
+    });
+    await eventually(() => expect(ready).toBe(true));
+
+    const { output } = await rabbit.exec(["rabbitmqctl", "list_queues", "name", "arguments"]);
+    const line = output.split("\n").find((l) => l.startsWith(`${QUEUE}\t`));
+    expect(line).toContain('{"x-delivery-limit",4}');
+    expect(line).toContain('{"x-delayed-retry-min",5000}');
+    expect(line).toContain('{"x-delayed-retry-max",20000}');
+  }, 60_000);
 });
 
 describe("consumidor con eventos repetidos", () => {
@@ -306,7 +369,7 @@ describe("consumidor con eventos repetidos", () => {
       finished++;
     };
     await startService({ "thing.created": slow });
-    const other = createConsumer({ handlers: { "thing.created": slow } });
+    const other = createConsumer({ handlers: { "thing.created": slow }, retryDelayMs: 100 });
     const otherBus = await startBus({ url: rabbit.getAmqpUrl(), setups: [other.setup] });
     try {
       await eventually(async () =>

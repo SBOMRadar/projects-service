@@ -10,6 +10,9 @@ import { processOnce } from "./processed";
 export const QUEUE = "projects.events";
 export const DEAD_LETTER_QUEUE = `${QUEUE}.dlq`;
 
+/** Veces que se intenta procesar un evento antes de mandarlo a la DLQ. */
+const MAX_ATTEMPTS = 5;
+
 /** Un evento recibido: el sobre es válido, pero `data` lo decide quien lo publica. */
 export interface ReceivedEvent {
   specversion: "1.0";
@@ -31,6 +34,8 @@ export type EventHandler = (event: ReceivedEvent, session: ClientSession) => Pro
 export interface ConsumerOptions {
   /** Un handler por `type`: cada uno añade un binding de ese tipo a la cola. */
   handlers: Record<string, EventHandler>;
+  /** Espera tras el primer fallo. La de cada intento siguiente crece en esta misma cantidad. */
+  retryDelayMs?: number;
 }
 
 export interface Consumer {
@@ -40,7 +45,11 @@ export interface Consumer {
   stop(): Promise<void>;
 }
 
-async function declareQueues(channel: Channel, types: string[]): Promise<void> {
+async function declareQueues(
+  channel: Channel,
+  types: string[],
+  retryDelayMs: number,
+): Promise<void> {
   await channel.assertQueue(DEAD_LETTER_QUEUE, {
     durable: true,
     arguments: { "x-queue-type": "quorum" },
@@ -54,6 +63,13 @@ async function declareQueues(channel: Channel, types: string[]): Promise<void> {
       "x-dead-letter-routing-key": DEAD_LETTER_QUEUE,
       "x-dead-letter-strategy": "at-least-once",
       "x-overflow": "reject-publish",
+      // El bus cuenta las entregas fallidas, así que la cuenta sobrevive a un reinicio. El límite
+      // son los reintentos: el primer intento no cuenta.
+      "x-delivery-limit": MAX_ATTEMPTS - 1,
+      // Espera `min × fallos` antes de reintentar; mientras, entrega los siguientes.
+      "x-delayed-retry-type": "failed",
+      "x-delayed-retry-min": retryDelayMs,
+      "x-delayed-retry-max": retryDelayMs * (MAX_ATTEMPTS - 1),
     },
   });
   for (const type of types) await channel.bindQueue(QUEUE, EXCHANGE, type);
@@ -83,48 +99,48 @@ function parse(content: Buffer): ReceivedEvent | null {
  * Consume la cola del servicio (RNF-10), de un evento en un evento, y entrega cada uno al handler
  * de su `type` con su id de correlación (RNF-14). Lo que no se puede procesar va a la DLQ.
  */
-export function createConsumer({ handlers }: ConsumerOptions): Consumer {
+export function createConsumer({ handlers, retryDelayMs = 5_000 }: ConsumerOptions): Consumer {
   let channel: Channel | undefined;
   let consumerTag: string | undefined;
   let current: Promise<void> = Promise.resolve();
 
   async function handle(source: Channel, message: ConsumeMessage): Promise<void> {
     const event = parse(message.content);
-    let failure: string | undefined;
+    const about = { eventId: event?.id, type: event?.type, correlationId: event?.correlationid };
+    let outcome: "done" | "retry" | "dead-letter" = "done";
 
-    if (!event) failure = "Not a valid CloudEvent";
-    else if (!Object.hasOwn(handlers, event.type)) failure = "No handler for this event type";
-    else {
+    // Los logs no llevan `data`: puede tener información que no debe acabar en ellos.
+    if (!event || !Object.hasOwn(handlers, event.type)) {
+      const reason = event ? "No handler for this event type" : "Not a valid CloudEvent";
+      logger.warn({ ...about, reason }, "Event sent to the dead-letter queue");
+      outcome = "dead-letter";
+    } else {
       try {
         await runWithCorrelationId(event.correlationid, async () => {
           const applied = await processOnce(event, (session) =>
             handlers[event.type](event, session),
           );
           if (!applied) {
-            logger.info({ eventId: event.id, type: event.type }, "Repeated event discarded");
+            logger.info(about, "Repeated event discarded");
           }
         });
       } catch (error) {
-        failure = error instanceof Error ? error.message : String(error);
+        const attempt = Number(message.properties.headers?.["x-delivery-count"] ?? 0) + 1;
+        const reason = error instanceof Error ? error.message : String(error);
+        logger.warn(
+          { ...about, reason, attempt },
+          attempt < MAX_ATTEMPTS
+            ? "Event processing failed, it will be retried"
+            : "Event sent to the dead-letter queue",
+        );
+        outcome = "retry"; // agotados los intentos, es el bus quien lo pasa a la DLQ
       }
     }
 
-    if (failure !== undefined) {
-      // Sin `data`: puede llevar información que no debe acabar en el log.
-      logger.warn(
-        {
-          eventId: event?.id,
-          type: event?.type,
-          correlationId: event?.correlationid,
-          reason: failure,
-        },
-        "Event sent to the dead-letter queue",
-      );
-    }
-
     try {
-      if (failure === undefined) source.ack(message);
-      else source.reject(message, false);
+      if (outcome === "done") source.ack(message);
+      // `reject` y no `nack`: desde RabbitMQ 4.3, `nack` no cuenta para el límite de entregas.
+      else source.reject(message, outcome === "retry");
     } catch {
       // El canal se cerró mientras se procesaba: el bus volverá a entregar el mensaje.
     }
@@ -137,7 +153,7 @@ export function createConsumer({ handlers }: ConsumerOptions): Consumer {
         logger.warn({ reason: error.message }, "Consumer channel failed");
       });
       await opened.prefetch(1); // no se entrega el siguiente hasta responder al anterior
-      await declareQueues(opened, Object.keys(handlers));
+      await declareQueues(opened, Object.keys(handlers), retryDelayMs);
       const consumed = await opened.consume(QUEUE, (message) => {
         if (message) current = handle(opened, message);
       });

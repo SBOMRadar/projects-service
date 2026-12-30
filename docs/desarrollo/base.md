@@ -876,8 +876,14 @@ const bus = await startBus({ url, setups: [consumer.setup] });
   y lo que haga fuera de MongoDB, como llamar a otro servicio, debe ser idempotente.
 - El handler se ejecuta con el `correlationid` del evento; si falta o no es válido, con uno nuevo.
   Su `data` llega sin validar: es cosa del handler.
-- Van **directos a la DLQ** los mensajes que no son un CloudEvents 1.0 en JSON, los de un `type`
-  sin handler y, por ahora, los que hacen fallar al handler (los reintentos son la tarea 3.3).
+- Van **directos a la DLQ** los mensajes que no son un CloudEvents 1.0 en JSON y los de un
+  `type` sin handler.
+- Si el handler **falla**, el evento se intenta **5 veces** en total, esperando 5, 10, 15 y 20 s;
+  después va a la DLQ. Mientras espera, se procesan los siguientes. La cuenta la lleva RabbitMQ,
+  así que sobrevive a un reinicio.
+- Si MongoDB está caído más de unos **50 s**, los eventos agotan sus intentos y van a la DLQ
+  aunque sean correctos. Se devuelven a la cola desde el panel de RabbitMQ.
+- Cambiar los argumentos de una cola ya creada da error: hay que borrarla y volver a arrancar.
 - Quitar un `type` de la lista **no borra su binding**: hay que quitarlo en RabbitMQ.
 
 Todavía no hay handlers ni lo arranca nadie (tarea 4.1 de B4).
