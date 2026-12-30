@@ -9,7 +9,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
       `MONGODB_URI` en `.env.example` y preparar la MongoDB en memoria con replica set para
       los tests. Verificar con un test de una transacción que confirma y otra que se deshace,
       y que el compose llega a sano. Actualizar MongoDB y Docker en `docs/desarrollo/base.md`.
-- [ ] 1.2 Añadir RabbitMQ 4.3 o superior al compose, `RABBITMQ_URL` a `.env.example`,
+- [x] 1.2 Añadir RabbitMQ 4.3 o superior al compose, `RABBITMQ_URL` a `.env.example`,
       `amqplib` a las dependencias y el arranque de RabbitMQ con Testcontainers para los
       tests. Verificar con un test que publica y lee un mensaje, en local y en el CI.
       Documentar en `base.md` cómo levantarlo, su panel y que los tests necesitan Docker.
