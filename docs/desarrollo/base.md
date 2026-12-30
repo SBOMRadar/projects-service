@@ -875,6 +875,31 @@ const bus = await startBus({ url, setups: [relay.setup] });
 - Los publicados se **borran solos al cabo de un día** (índice TTL). Los pendientes no caducan.
 - Si ninguna cola está enlazada a ese `type`, el bus lo confirma y **lo descarta**.
 
+Recorrido de un evento al publicarse:
+
+```mermaid
+sequenceDiagram
+    participant N as Código de negocio
+    participant M as MongoDB
+    participant R as Relay
+    participant B as RabbitMQ<br/>(sbom-radar.events)
+
+    N->>M: cambio + recordEvent (misma transacción)
+    Note over M: el evento queda pendiente en outbox
+
+    loop cada 3 s, si hay conexión
+        R->>M: leer los pendientes, del más antiguo al más reciente
+        M-->>R: eventos
+        R->>B: publicar (routing key = type)
+        alt el bus confirma
+            B-->>R: recibido
+            R->>M: marcar como publicado (se borra al día)
+        else no confirma en 5 s o rechaza
+            Note over R,M: sigue pendiente y se continúa con los demás
+        end
+    end
+```
+
 ### Consumo
 
 Para reaccionar a un evento de otro servicio se escribe un **handler** y se añade a la lista del
@@ -914,6 +939,23 @@ const bus = await startBus({ url, setups: [consumer.setup] });
 - Quitar un `type` de la lista **no borra su binding**: hay que quitarlo en RabbitMQ.
 
 La lista está en `src/infrastructure/events/handlers.ts`; todavía no hay ningún handler.
+
+Recorrido de un evento al consumirse:
+
+```mermaid
+flowchart TD
+    E["Exchange sbom-radar.events"] -->|binding por cada type con handler| Q["Cola projects.events"]
+    Q --> V{"¿CloudEvent válido<br/>y type con handler?"}
+    V -->|no| D["Cola projects.events.dlq"]
+    V -->|sí| R{"Abre la transacción:<br/>¿source + id ya procesado?"}
+    R -->|sí| A["Se retira de la cola"]
+    R -->|no| H["En la misma transacción:<br/>marca + handler"]
+    H -->|termina bien| A
+    H -->|falla: no se guarda nada| I{"¿Era el quinto intento?"}
+    I -->|no| W["Espera 5, 10, 15 o 20 s"]
+    W --> Q
+    I -->|sí| D
+```
 
 ## RabbitMQ
 
@@ -1015,7 +1057,7 @@ Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del con
 | Qué quieres                           | Comando                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
 | Todo                                   | `docker compose up -d`                                                            |
-| Solo MongoDB (para usar `npm run dev`) | `docker compose up -d mongo`: queda en `localhost:27017`, solo accesible desde tu máquina |
+| MongoDB y RabbitMQ (para usar `npm run dev`) | `docker compose up -d mongo rabbitmq`: quedan en `localhost:27017` y `localhost:5672`, solo accesibles desde tu máquina |
 | Solo el servicio, con otra MongoDB    | `APP_MONGODB_URI=mongodb://host:27017 docker compose up -d app`                   |
 
 ```mermaid
@@ -1027,13 +1069,18 @@ flowchart LR
     App["app<br/>imagen del Dockerfile"]
     Mongo[("mongo<br/>mongo:8, replica set rs0")]
     Vol[("volumen<br/>mongo_data")]
+    Rabbit["rabbitmq<br/>rabbitmq:4.3-management"]
+    RabbitVol[("volumen<br/>rabbitmq_data")]
   end
   Dev -- "127.0.0.1:3000" --> App
   Dev -. "127.0.0.1:27017<br/>(para npm run dev)" .-> Mongo
+  Dev -. "127.0.0.1:5672 (AMQP)<br/>y 15672 (panel)" .-> Rabbit
   Env -- "env_file" --> App
+  App -- "RABBITMQ_URL por defecto:<br/>el servicio rabbitmq" --> Rabbit
   App -- "MONGODB_URI por defecto:<br/>mongodb://mongo:27017/?replicaSet=rs0" --> Mongo
   App -. "APP_MONGODB_URI,<br/>si se define" .-> Ext
   Mongo --- Vol
+  Rabbit --- RabbitVol
 ```
 
 `app` no depende de `mongo`, a propósito: así el tercer caso no arranca la MongoDB del compose.
