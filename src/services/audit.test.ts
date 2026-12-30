@@ -1,4 +1,4 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { Collection, MongoClient, type Db } from "mongodb";
 import pino, { type Logger } from "pino";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import {
   type AuditContext,
   type AuditEntry,
 } from "./audit";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 let server: MongoMemoryServer;
 let client: MongoClient;
@@ -32,7 +33,7 @@ const auditOf = (orgId: string) =>
   new ScopedRepository<AuditEntry>(db.collection<AuditEntry>(AUDIT_COLLECTION), orgId);
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongo();
   client = await MongoClient.connect(server.getUri());
   db = client.db("audit");
 }, 60_000);

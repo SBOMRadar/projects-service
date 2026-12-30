@@ -1,8 +1,9 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeMongo } from "@/infrastructure/mongo";
 import { metrics } from "@/lib/metrics";
 import { GET } from "./route";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 const savedEnv = { ...process.env };
 const ask = () =>
@@ -31,7 +32,7 @@ afterAll(() => {
 
 describe("GET /api/v1/health/ready", () => {
   it("responde 200 si MongoDB responde, sin exigir token", async () => {
-    server = await MongoMemoryServer.create();
+    server = await startMongo();
     process.env.MONGODB_URI = server.getUri();
 
     const res = await ask();
@@ -41,7 +42,7 @@ describe("GET /api/v1/health/ready", () => {
   }, 60_000);
 
   it("responde 503 problem+json si MongoDB deja de responder", async () => {
-    server = await MongoMemoryServer.create();
+    server = await startMongo();
     process.env.MONGODB_URI = server.getUri();
     expect((await ask()).status).toBe(200);
 

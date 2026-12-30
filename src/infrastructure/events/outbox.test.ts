@@ -1,14 +1,15 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import type { MongoMemoryReplSet } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closeMongo, getDb, withTransaction } from "@/infrastructure/mongo";
 import { runWithCorrelationId } from "@/lib/request-context";
 import { OUTBOX_COLLECTION, recordEvent, type OutboxEntry } from "./outbox";
+import { startMongoReplSet } from "@/infrastructure/testing/mongo";
 
 const savedEnv = { ...process.env };
 let replSet: MongoMemoryReplSet;
 
 beforeAll(async () => {
-  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  replSet = await startMongoReplSet();
   process.env.MONGODB_URI = replSet.getUri();
   process.env.MONGODB_DB = "test";
 }, 60_000);

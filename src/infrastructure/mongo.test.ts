@@ -1,12 +1,13 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closeMongo, getDb, pingMongo } from "./mongo";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 const savedEnv = { ...process.env };
 let server: MongoMemoryServer;
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongo();
 }, 60_000);
 
 afterAll(async () => {

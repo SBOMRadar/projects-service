@@ -1,13 +1,14 @@
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import type { MongoMemoryReplSet } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { closeMongo, getDb, withTransaction } from "./mongo";
+import { startMongoReplSet } from "@/infrastructure/testing/mongo";
 
 // Las transacciones solo existen en un replica set; el resto de tests usa un servidor suelto.
 const savedEnv = { ...process.env };
 let replSet: MongoMemoryReplSet;
 
 beforeAll(async () => {
-  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  replSet = await startMongoReplSet();
   process.env.MONGODB_URI = replSet.getUri();
   process.env.MONGODB_DB = "test";
 }, 60_000);

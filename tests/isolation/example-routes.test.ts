@@ -1,10 +1,11 @@
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMongo, getDb } from "@/infrastructure/mongo";
 import { NotFoundError } from "@/lib/errors";
 import { routeHandlers } from "@/lib/route-handlers";
 import { exampleRepository } from "../helpers/example-resource";
 import { createTestIdentity } from "../helpers/identity";
+import { startMongo } from "@/infrastructure/testing/mongo";
 
 /**
  * Rutas de ejemplo (solo para los tests) que usan toda la base de la API a la vez:
@@ -85,7 +86,7 @@ async function createFor(org: string, title: string) {
 }
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongo();
   identity = await createTestIdentity();
   identity.install();
   process.env.MONGODB_URI = server.getUri();

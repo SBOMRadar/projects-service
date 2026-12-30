@@ -697,8 +697,9 @@ dependencias opcionales (un servicio externo con circuit breaker): si cayera, el
 dejaría de recibir tráfico sin necesidad.
 
 Los tests con base de datos usan `mongodb-memory-server`. La primera ejecución descarga
-el binario de `mongod`, que queda en caché. Los que usan transacciones arrancan
-`MongoMemoryReplSet` en lugar de `MongoMemoryServer`.
+el binario de `mongod`, que queda en caché. Arráncala con `startMongo()` o, si usas transacciones,
+con `startMongoReplSet()` (`src/infrastructure/testing/mongo.ts`): dan a `mongod` 60 s para
+arrancar en vez de 10.
 
 ## Logs
 
