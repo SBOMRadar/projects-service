@@ -1,7 +1,8 @@
-# Entorno de desarrollo local: el servicio y MongoDB como dos servicios independientes.
+# Entorno de desarrollo local: el servicio, MongoDB y RabbitMQ como servicios independientes.
 #
-#   docker compose up                  # los dos
+#   docker compose up                  # los tres
 #   docker compose up mongo            # solo MongoDB (p. ej. para usarla con `npm run dev`)
+#   docker compose up rabbitmq         # solo RabbitMQ
 #   docker compose up app              # solo el servicio, con APP_MONGODB_URI apuntando a otra MongoDB
 #
 # Requiere un fichero `.env` (cópialo de `.env.example`). No se sube al repositorio.
@@ -33,6 +34,24 @@ services:
       retries: 5
       start_period: 20s
 
+  rabbitmq:
+    image: rabbitmq:4.3-management
+    # Nombre fijo: RabbitMQ guarda sus datos según el nombre de la máquina, y sin él las colas
+    # no sobrevivirían a recrear el contenedor.
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    # AMQP y panel web, solo desde esta máquina (usuario y contraseña de desarrollo: guest).
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
   # No declara `depends_on: mongo`: así `docker compose up app` no arranca la MongoDB del
   # compose cuando se usa una externa. No hace falta, porque la conexión es perezosa y
   # /api/v1/health/ready responde 503 hasta que MongoDB esté disponible.
@@ -43,6 +62,8 @@ services:
       # Dentro del contenedor `localhost` es el propio contenedor, y el .env apunta ahí para
       # `npm run dev`. Por defecto se usa el servicio `mongo`; con APP_MONGODB_URI, otra MongoDB.
       MONGODB_URI: ${APP_MONGODB_URI:-mongodb://mongo:27017/?replicaSet=rs0}
+      # Lo mismo con el bus.
+      RABBITMQ_URL: ${APP_RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672}
       # Lo mismo con el JWKS: por defecto, el simulador de Identidad que corre en tu máquina.
       IDENTITY_JWKS_URL: ${APP_IDENTITY_JWKS_URL:-http://host.docker.internal:8081/.well-known/jwks.json}
     # En Linux, `host.docker.internal` no existe si no se declara.
@@ -56,3 +77,4 @@ services:
 
 volumes:
   mongo_data:
+  rabbitmq_data:

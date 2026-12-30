@@ -65,11 +65,12 @@ jobs:
           for i in $(seq 1 45); do
             app=$(docker compose ps --format '{{.Health}}' app)
             mongo=$(docker compose ps --format '{{.Health}}' mongo)
-            echo "Salud: app=$app mongo=$mongo"
-            [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] && break
+            rabbitmq=$(docker compose ps --format '{{.Health}}' rabbitmq)
+            echo "Salud: app=$app mongo=$mongo rabbitmq=$rabbitmq"
+            [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] && [ "$rabbitmq" = "healthy" ] && break
             sleep 2
           done
-          [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] || { echo "El compose no llegó a healthy"; exit 1; }
+          [ "$app" = "healthy" ] && [ "$mongo" = "healthy" ] && [ "$rabbitmq" = "healthy" ] || { echo "El compose no llegó a healthy"; exit 1; }
           curl --fail --silent --show-error http://127.0.0.1:3000/api/v1/health/ready
 
       - name: Logs del compose (si falla)

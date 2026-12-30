@@ -796,6 +796,26 @@ app; si responde 500, que la variable está en `.env.local`. `smee-client` vuelv
 serializar el JSON antes de reenviarlo, así que un 401 con el secreto correcto podría venir
 de ahí.
 
+## RabbitMQ
+
+Es el bus de eventos, compartido por todos los microservicios. En local lo levanta el compose
+(versión 4.3, la mínima que necesitamos):
+
+```bash
+docker compose up -d rabbitmq
+```
+
+- El servicio se conecta con `RABBITMQ_URL`; en local, `amqp://guest:guest@localhost:5672`.
+- **Panel web:** <http://localhost:15672>, con usuario y contraseña `guest`. Muestra los
+  exchanges, las colas, sus bindings y los mensajes pendientes.
+- Los datos se guardan en el volumen `rabbitmq_data`.
+
+Para hablar con el bus usamos `amqplib`.
+
+**Los tests del bus necesitan Docker en marcha:** cada archivo arranca su propio RabbitMQ con
+Testcontainers (`startRabbitMq`, en `src/infrastructure/testing/rabbitmq.ts`) y lo para al
+acabar. La primera vez se descarga la imagen.
+
 ## Docker
 
 El servicio se empaqueta como una imagen Docker (`Dockerfile`) y se puede ejecutar junto a
@@ -849,8 +869,8 @@ las dependencias no cambien.
 
 ### docker compose
 
-El compose define dos servicios independientes, `app` (el servicio) y `mongo` (MongoDB, con
-sus datos en el volumen `mongo_data`). Necesita un fichero `.env` en la raíz, que no se sube
+El compose define tres servicios independientes: `app` (el servicio), `mongo` (MongoDB, con
+sus datos en el volumen `mongo_data`) y `rabbitmq` (ver [RabbitMQ](#rabbitmq)). Necesita un fichero `.env` en la raíz, que no se sube
 al repositorio:
 
 ```bash
@@ -863,7 +883,7 @@ Ojo: `.env` es para el compose y `.env.local` para `npm run dev`. Dentro del con
 
 | Qué quieres                           | Comando                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
-| Servicio y MongoDB                    | `docker compose up -d`                                                            |
+| Todo                                   | `docker compose up -d`                                                            |
 | Solo MongoDB (para usar `npm run dev`) | `docker compose up -d mongo`: queda en `localhost:27017`, solo accesible desde tu máquina |
 | Solo el servicio, con otra MongoDB    | `APP_MONGODB_URI=mongodb://host:27017 docker compose up -d app`                   |
 
@@ -945,4 +965,6 @@ rellena los valores. Ningún secreto va en el código.
 | `SMEE_URL`                | Solo en desarrollo: canal de smee.io que usa `npm run webhooks`              |
 | `APP_PORT`                | Solo del compose: puerto del host en el que se publica el servicio; 3000 por defecto |
 | `APP_MONGODB_URI`         | Solo del compose: MongoDB que usa el servicio; por defecto, el servicio `mongo` del compose |
+| `RABBITMQ_URL`            | URL de conexión a RabbitMQ                                                   |
+| `APP_RABBITMQ_URL`        | Solo del compose: RabbitMQ que usa el servicio; por defecto, el servicio `rabbitmq` del compose |
 | `APP_IDENTITY_JWKS_URL`   | Solo del compose: JWKS que usa el servicio; por defecto, el puerto 8081 de tu máquina |
