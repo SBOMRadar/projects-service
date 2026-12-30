@@ -16,7 +16,7 @@ Un commit por tarea, con sus tests y su documentación. Antes de marcar cada una
 
 ## 2. Publicar
 
-- [ ] 2.1 Crear el sobre CloudEvents (`id`, `source`, `type`, `time`, `correlationid`) y el
+- [x] 2.1 Crear el sobre CloudEvents (`id`, `source`, `type`, `time`, `correlationid`) y el
       registro del evento en `outbox` dentro de una transacción. Tests: se guardan los dos o
       ninguno, correlación de la petición y correlación nueva sin petición. Documentar en
       `base.md` cómo registrar un evento.

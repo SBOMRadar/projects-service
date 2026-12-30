@@ -796,6 +796,35 @@ app; si responde 500, que la variable está en `.env.local`. `smee-client` vuelv
 serializar el JSON antes de reenviarlo, así que un 401 con el secreto correcto podría venir
 de ahí.
 
+## Eventos
+
+Para avisar de algo a otros microservicios no se publica directamente en el bus: el evento se
+**registra** en la colección `outbox`, en la misma transacción que el cambio que lo provoca, y
+se publica después (patrón *outbox*). Así no se pierde aunque el bus esté caído.
+
+```ts
+await withTransaction(async (session) => {
+  await versions.insertOne(version, { session });
+  await recordEvent(session, { type: "version.created", data: { versionId: version._id } });
+});
+```
+
+`recordEvent` (`@/infrastructure/events/outbox`) solo pide el `type` y los datos, y lanza si la
+sesión no tiene una transacción abierta. El sobre CloudEvents 1.0 se completa solo:
+
+| Atributo        | Valor                                                             |
+| --------------- | ----------------------------------------------------------------- |
+| `specversion`   | `1.0`                                                             |
+| `id`            | UUID nuevo; es también el `_id` del documento                     |
+| `source`        | `projects-service`                                                |
+| `type`          | El que indiques; será la routing key                              |
+| `time`          | Momento del registro                                              |
+| `correlationid` | El de la petición en curso; fuera de una, uno nuevo               |
+| `data`          | Los datos que indiques                                            |
+
+Cada documento del outbox guarda el sobre en `event`, tal y como se enviará, y aparte
+`createdAt` y `publishedAt` (ausente mientras está pendiente), que no salen del servicio.
+
 ## RabbitMQ
 
 Es el bus de eventos, compartido por todos los microservicios. En local lo levanta el compose
